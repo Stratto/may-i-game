@@ -25,6 +25,13 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manip
 .pick button{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:14px 12px;text-align:left}
 .pick button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--gilt)}
 .pick b{display:block;font:800 21px var(--display)}.pick span{font-size:15px}
+.game{border-radius:20px;padding:14px 16px;display:grid;gap:8px;border:2px solid var(--gilt)}
+.game h2{font:800 28px/1.1 var(--display)}.game p{font-size:16px}.game .hand{display:flex;gap:4px;float:right}
+.game .hand i{font:800 17px/1 var(--display);background:#fff;color:var(--ink);border-radius:6px;padding:9px 7px;border:1px solid #D9BE86}.game .hand i.r{color:var(--red)}
+.game .go{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.game .main{font-size:18px}
+.g-rummy{background:var(--paper);color:var(--ink)}.g-rummy .main{background:#136F78;color:var(--text)}.g-rummy .quiet{color:#0D5761}.g-rummy :focus-visible{outline-color:#0D5761}
+.g-mayi{background:#163F72}
+.demo{background:var(--deep);border-radius:14px;padding:0 6px 0 14px;display:flex;align-items:center;gap:10px;font-size:15px}.demo span{flex:1}
 .row{display:flex;align-items:center;gap:10px;min-height:52px}.row>.grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .row+.row{border-top:1px solid var(--line)}
 input{width:100%;min-height:48px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
@@ -32,7 +39,7 @@ input.n{width:108px;font:700 21px var(--num);text-align:right}
 .chip{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 14px;white-space:nowrap}.chip[aria-pressed=true]{background:var(--gold);color:var(--ink);border-color:var(--gold)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .pot{text-align:center}.pot b{display:block;font:700 60px/1 var(--num);color:var(--gold)}
-.lane{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0;text-align:left;display:grid;gap:7px}
+.lane{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:6px 0;text-align:left;display:grid;gap:4px}
 .lane .l{display:flex;gap:10px;align-items:baseline}.lane .nm{font:600 20px var(--display);flex:1;min-width:0;overflow-wrap:anywhere}
 .lane .sc{font:700 30px/1 var(--num);font-variant-numeric:tabular-nums}.lane .s{font-size:15px;color:var(--soft)}
 .track{height:8px;border-radius:9px;background:var(--deep);overflow:hidden}.track i{display:block;height:100%;background:var(--gilt)}
@@ -52,7 +59,7 @@ input.n{width:108px;font:700 21px var(--num);text-align:right}
 const app=document.getElementById('app');
 const V={rummy:[['2 ♥♦',200,1],['3 ♥♦',300,1],['5 ♥♦',500,1],['Joker',50],['Ace',20],['J Q K',10],['Others',5]],
  mayi:[['Joker',15],['Ace',15],['J Q K',10],['10',10],['9',9],['8',8],['7',7],['6',6],['5',5],['4',4],['3',3],['2',2]]};
-const S={at:'setup',kind:'rummy',money:true,buy:100,target:3000,names:['Sam','Alex','Jo','Robin'],paid:[true,true,true,false],rounds:[],cur:null,log:[],err:''};
+const S={at:'start',demo:null,kind:'rummy',money:true,buy:100,target:3000,names:['Sam','Alex','Jo','Robin'],paid:[true,true,true,false],rounds:[],cur:null,log:[],err:''};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $m=n=>(n<0?'−$':'$')+Math.abs(n).toLocaleString('en-AU',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
 const f=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('en-AU');
@@ -66,9 +73,18 @@ const pot=()=>S.paid.filter(Boolean).length*S.buy;
 const sum=(p,pile)=>p['t'+pile]!=null?p['t'+pile]:V[S.kind].reduce((a,k,i)=>a+k[1]*(p[pile][i]||0),0);
 const score=p=>rum()?sum(p,'down')-sum(p,'left'):sum(p,'left');
 const fresh=()=>S.names.map(()=>({down:{},left:{},tdown:null,tleft:null,done:false}));
+const DEMO={rummy:{rounds:[[420,-60,310,180],[505,390,-275,240],[-145,610,455,330],[660,285,520,-90],[380,575,340,410],[745,430,615,270]],
+  down:[{2:1,5:3},{0:1,5:3},{1:1,4:3},{6:4}],left:[{6:2},{3:1},{0:1},{1:1}]},
+ mayi:{rounds:[[25,40,0,15],[0,35,20,45],[30,0,15,55],[45,20,35,0],[10,50,0,30],[20,0,40,65]],down:[{},{},{},{}],left:[{2:2,4:1},{1:1,2:1},{5:1},{0:1,2:2}]}};
+const filled=()=>{const d=DEMO[S.kind];return S.names.map((_,i)=>({down:{...d.down[i]},left:i===S.cur.out?{}:{...d.left[i]},tdown:null,tleft:null,done:true}))};
 const go=at=>{S.at=at;S.err='';draw();scrollTo(0,0)};
 const A={
- kind:k=>{S.kind=k;draw()},money:()=>{S.money=!S.money;draw()},paid:i=>{S.paid[i]=!S.paid[i];draw()},
+ choose:k=>{S.kind=k;go('setup')},start0:()=>go('start'),
+ demo:k=>{const {names,paid,kind,money,buy,target}=S;S.demo={names,paid,kind,money,buy,target};
+  Object.assign(S,{kind:k,money:true,buy:100,target:3000,names:['Sam','Alex','Jo','Robin'],paid:[true,true,true,true],rounds:DEMO[k].rounds.map(r=>[...r]),cur:null});go('game')},
+ leave:()=>{Object.assign(S,S.demo,{demo:null,rounds:[],cur:null});go('start')},
+ own:()=>{const k=S.kind;Object.assign(S,S.demo,{demo:null,rounds:[],cur:null,kind:k});go('setup')},
+money:()=>{S.money=!S.money;draw()},paid:i=>{S.paid[i]=!S.paid[i];draw()},
  add:()=>{S.names.push('');S.paid.push(false);draw();document.getElementById('n'+(S.names.length-1)).focus()},
  drop:i=>{S.names.splice(i,1);S.paid.splice(i,1);draw()},
  start:()=>{S.names=S.names.map(s=>s.trim());
@@ -78,38 +94,41 @@ const A={
   else if(rum()&&!(S.target>0))S.err='Set the points to play to.';
   else{S.rounds=[];S.cur=null;return go('game')}draw()},
  round:()=>{S.cur={out:null,p:fresh()};go('out')},
- out:i=>{S.cur.out=i;S.cur.p.forEach((p,j)=>{p.done=!rum()&&j===i});if(!rum()){S.cur.p[i].left={};S.cur.p[i].tleft=null}A.who(S.cur.p.findIndex(p=>!p.done))},
+ out:i=>{S.cur.out=i;if(S.demo){S.cur.p=filled();return go('count')}S.cur.p.forEach((p,j)=>{p.done=!rum()&&j===i});if(!rum()){S.cur.p[i].left={};S.cur.p[i].tleft=null}A.who(S.cur.p.findIndex(p=>!p.done))},
  who:i=>{S.who=i;S.pile=rum()?'down':'left';go('hand')},
  pile:p=>{S.pile=p;draw()},
  key:k=>{const p=S.cur.p[S.who];p['t'+S.pile]=null;p[S.pile][k]=(p[S.pile][k]||0)+1;draw()},
  clear:()=>{const p=S.cur.p[S.who];p[S.pile]={};p['t'+S.pile]=null;draw()},
  doneHand:()=>{S.cur.p[S.who].done=true;const n=S.cur.p.findIndex(p=>!p.done);n<0?go('count'):A.who(n)},
  save:()=>{S.rounds.push(S.cur.p.map(score));S.cur=null;const w=winners(totals(),S.kind,S.target,S.rounds.length);
-  if(w.length){if(S.money)S.log.push({label:(rum()?'Rummy':'May I?')+', '+$m(pot())+' pot',net:S.names.map((n,i)=>[n,(w.includes(i)?pot()/w.length:0)-S.buy])});go('win')}else go('game')},
- undo:()=>{if(S.at==='win'&&S.money)S.log.pop();S.rounds.pop();go('game')},
- off:()=>go('off'),back:()=>go('game'),count:()=>go('count'),again:()=>{S.paid=S.names.map(()=>false);S.rounds=[];go('setup')},new:()=>{S.rounds=[];S.cur=null;go('setup')},
- ahead:()=>{const n=S.names.length;S.rounds=rum()?[S.names.map((_,i)=>Math.max(400,S.target-150-i*205))]:Array.from({length:6},(_,r)=>S.names.map((_,i)=>20+((i*37+r*19)%55)));go('game')},
+  if(w.length){if(S.money&&!S.demo)S.log.push({label:(rum()?'Rummy':'May I?')+', '+$m(pot())+' pot',net:S.names.map((n,i)=>[n,(w.includes(i)?pot()/w.length:0)-S.buy])});go('win')}else go('game')},
+ undo:()=>{if(S.at==='win'&&S.money&&!S.demo)S.log.pop();S.rounds.pop();go('game')},
+ off:()=>go('off'),back:()=>go('game'),count:()=>go('count'),again:()=>{S.paid=S.names.map(()=>false);S.rounds=[];go('setup')},new:()=>{S.rounds=[];S.cur=null;go('start')},
  ledger:()=>go('ledger')};
 const B=(cls,a,arg,html,x='')=>`<button class="${cls}" data-a="${a}" data-v="${arg}" ${x}>${html}</button>`;
 const pr=x=>`aria-pressed="${!!x}"`;
 const ledger=()=>{const t={};S.log.forEach(g=>g.net.forEach(([n,v])=>t[n]=(t[n]||0)+v));return Object.entries(t).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="row"><span class="grow">${esc(n)}</span><b class="${v<0?'neg':''}">${v>0?'+':''}${$m(v)}</b></div>`).join('')};
 const P={
- setup:()=>`<span class="tag">Trial version. Games stay on this phone.</span><h1>New game</h1>
- <div class="pick">${B('','kind','rummy','<b>Rummy</b><span>Highest score wins, first to the target</span>',pr(rum()))}${B('','kind','mayi','<b>May I?</b><span>Seven rounds, lowest score wins</span>',pr(!rum()))}</div>
+ start:()=>`<span class="tag">Trial version. Games stay on this phone.</span><h1>What are you playing?</h1>
+ <section class="game g-rummy"><h2>Rummy<span class="hand" aria-hidden="true"><i class="r">5♥</i><i class="r">5♦</i><i>5♠</i></span></h2><p><b>Highest score wins.</b> Cards you lay down add up, cards left in your hand come off. First to 3,000.</p><div class="go">${B('main','choose','rummy','New Rummy table')}${B('quiet','demo','rummy','Demo','aria-label="See a Rummy demo"')}</div></section>
+ <section class="game g-mayi"><h2>May I?<span class="hand" aria-hidden="true"><i>7♠</i><i>8♠</i><i>9♠</i></span></h2><p><b>Lowest score wins.</b> Seven rounds, each with its own goal. Only cards left in your hand count.</p><div class="go">${B('main','choose','mayi','New May I? table')}${B('quiet','demo','mayi','Demo','aria-label="See a May I? demo"')}</div></section>
+ ${S.log.length?B('quiet','ledger','',"Who's up and down"):''}`,
+ setup:()=>`<div class="top"><h1>New ${rum()?'Rummy':'May I?'} table</h1>${B('quiet','start0','','Change','aria-label="Change game"')}</div>
+ <p class="note">${rum()?'Highest score wins, first to the target.':'Seven rounds, lowest score wins.'}</p>
  ${rum()?`<div class="row"><label class="grow" for="target">Play to</label><input class="n" id="target" inputmode="numeric" value="${S.target}"></div>`:''}
  <div class="row"><span class="grow"><b>Money in</b><br><span class="note">Keeps a record. The app never holds the money.</span></span>${B('chip','money','',S.money?'On':'Off',pr(S.money)+' aria-label="Money in"')}</div>
  ${S.money?`<div class="row"><label class="grow" for="buy">Each player puts in $</label><input class="n" id="buy" inputmode="decimal" value="${S.buy}"></div>`:''}
  <section><h2>Players</h2>${S.names.map((n,i)=>`<div class="row"><input class="grow" id="n${i}" data-n="${i}" aria-label="Player ${i+1} name" value="${esc(n)}">${S.money?B('chip','paid',i,S.paid[i]?'Paid ✓':'Not paid',pr(S.paid[i])+` aria-label="${esc(n)||'Player'} has paid"`):''}${S.names.length>2?B('quiet','drop',i,'✕',`aria-label="Remove ${esc(n)||'player'}"`):''}</div>`).join('')}${S.names.length<8?B('quiet','add','','Add a player'):''}</section>
- ${S.money?`<div class="pot"><b id="potv">${$m(pot())}</b>in the pot</div>`:''}<p class="err" role="alert">${esc(S.err)}</p>${B('main','start','','Start game')}${S.log.length?B('quiet','ledger','',"Who's up and down"):''}`,
+ ${S.money?`<div class="pot"><b id="potv">${$m(pot())}</b>in the pot</div>`:''}<p class="err" role="alert">${esc(S.err)}</p>${B('main','start','','Start game')}`,
  game:()=>{const t=totals(),o=t.map((_,i)=>i).sort((a,b)=>rum()?t[b]-t[a]:t[a]-t[b]);const tie=rum()&&Math.max(...t)>=S.target;
- return `<div class="top"><h1>${rum()?'Rummy':'May I?'}</h1><span class="note">Round ${S.rounds.length+1}${rum()?'':' of 7'}</span></div>
+ return `${S.demo?`<div class="demo"><span><b>Demo game.</b> Score round 7 to finish it.</span>${B('quiet','leave','','Leave')}</div>`:''}<div class="top"><h1>${rum()?'Rummy':'May I?'}</h1><span class="note">Round ${S.rounds.length+1}${rum()?'':' of 7'}</span></div>
  ${S.money?`<div class="pot"><b>${$m(pot())}</b>${rum()?'First to '+f(S.target)+' takes the pot':'Lowest after round 7 takes the pot'}</div>`:`<p>${rum()?'First to '+f(S.target)+' wins':'Lowest after round 7 wins'}</p>`}
  ${tie?'<p>Level at the top. Play one more round to decide it.</p>':''}
  <div>${o.map(i=>`<div class="lane"><div class="l"><span class="nm">${esc(S.names[i])}</span><span class="sc ${t[i]<0?'neg':''}">${f(t[i])}</span></div>${rum()?`<div class="track"><i style="width:${Math.max(0,Math.min(100,t[i]/S.target*100))}%"></i></div><span class="s">${f(Math.max(0,S.target-t[i]))} to go${S.rounds.length?', last round '+f(S.rounds[S.rounds.length-1][i]):''}</span>`:''}</div>`).join('')}</div>
  ${B('main','round','','Score round '+(S.rounds.length+1))}
- <div class="top">${S.rounds.length?B('quiet','undo','','Undo last round'):B('quiet','ahead','','Skip near the end')}${B('quiet','off','',S.money?'Call it off':'End game')}</div>`},
+ <div class="top">${S.rounds.length&&!(S.demo&&S.rounds.length<7)?B('quiet','undo','','Undo last round'):'<span></span>'}${S.demo?'':B('quiet','off','',S.money?'Call it off':'End game')}</div>`},
  out:()=>`<h1>Who went out?</h1><div>${S.names.map((n,i)=>B('lane','out',i,`<span class="nm">${esc(n)}</span>`)).join('')}</div>${B('quiet','back','','Back to the game')}`,
- count:()=>{const ok=S.cur.p.every(p=>p.done);return `<h1>Round ${S.rounds.length+1}</h1><p class="note">${rum()?'Count the cards each player laid down, then the cards left in their hand.':'Count the cards left in each hand.'}</p>
+ count:()=>{const ok=S.cur.p.every(p=>p.done);return `<h1>Round ${S.rounds.length+1}</h1><p class="note">${S.demo?'The demo has counted these for you. Tap a player to see or change their cards.':rum()?'Count the cards each player laid down, then the cards left in their hand.':'Count the cards left in each hand.'}</p>
  <div>${S.cur.p.map((p,i)=>B('lane','who',i,`<span class="l"><span class="nm">${esc(S.names[i])}</span><span class="sc ${p.done&&score(p)<0?'neg':''}">${p.done?f(score(p)):'Count'}</span></span><span class="s">${S.cur.out===i?'Went out':p.done&&rum()?f(sum(p,'down'))+' down, '+f(sum(p,'left'))+' left':'&nbsp;'}</span>`,!rum()&&S.cur.out===i?'disabled':'')).join('')}</div>
  ${B('main','save','','Save round',ok?'':'disabled')}${B('quiet','back','','Discard this round')}`},
  hand:()=>{const p=S.cur.p[S.who],w=S.cur.out===S.who,c=S.pile;return `<div class="top"><h1>${esc(S.names[S.who])}</h1><span class="net ${score(p)<0?'neg':''}" aria-label="Round score ${f(score(p))}">${f(score(p))}</span></div>
@@ -120,9 +139,9 @@ const P={
  win:()=>{const t=totals(),w=winners(t,S.kind,S.target,S.rounds.length),o=t.map((_,i)=>i).sort((a,b)=>rum()?t[b]-t[a]:t[a]-t[b]);
  return `<div class="pot" style="padding-top:16px"><h1>${w.map(i=>esc(S.names[i])).join(' and ')} ${w.length>1?'win':'wins'}</h1>${S.money?`<b style="margin-top:14px">${$m(pot()/w.length)}</b>${w.length>1?'each':'the whole pot'}`:''}</div>
  <div>${o.map(i=>`<div class="row"><span class="grow">${esc(S.names[i])}</span><span>${f(t[i])}</span>${S.money?`<b class="${w.includes(i)?'':'neg'}" style="min-width:76px;text-align:right">${w.includes(i)?'+':''}${$m((w.includes(i)?pot()/w.length:0)-S.buy)}</b>`:''}</div>`).join('')}</div>
- ${B('main','again','','Play again')}<div class="top">${B('quiet','undo','','Undo last round')}${S.money?B('quiet','ledger','',"Who's up and down"):''}</div>`},
+ ${S.demo?B('main','own','',rum()?'Start your own Rummy table':'Start your own May I? table')+B('quiet','leave','','Leave the demo'):B('main','again','','Play again')}<div class="top">${B('quiet','undo','','Undo last round')}${S.money&&!S.demo?B('quiet','ledger','',"Who's up and down"):''}</div>`},
  off:()=>`<h1>${S.money?'Call the game off?':'End this game?'}</h1><p>${S.money?'Everyone gets their '+$m(S.buy)+' back and nobody is marked up or down.':'The scores won’t be kept.'}</p>${B('main','new','',S.money?'Call it off':'End game')}${B('quiet','back','','Keep playing')}`,
- ledger:()=>`<h1>Who's up and down</h1><p class="note">Across ${S.log.length} game${S.log.length===1?'':'s'}</p><div>${ledger()||'<p>No money games finished yet.</p>'}</div>${B('main','again','','New game')}`};
+ ledger:()=>`<h1>Who's up and down</h1><p class="note">Across ${S.log.length} game${S.log.length===1?'':'s'}</p><div>${ledger()||'<p>No money games finished yet.</p>'}</div>${B('main','new','','New game')}`};
 const KEY='rummy-trial';
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 function draw(){app.innerHTML=P[S.at]();keep()}
