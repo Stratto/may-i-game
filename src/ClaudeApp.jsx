@@ -31,7 +31,8 @@ const SUPPORT_URL = "https://ko-fi.com/mayigame";
 const STORE_KEY = "mayi:v5";
 const MAX_PLAYERS = 8;
 function loadJSON(k, f) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : f; } catch (e) { return f; } }
-function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+// False when the phone couldn't keep it (full, or storage blocked), so the app can say so.
+function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 function haptic(ms) { try { if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) {} }
 // Table sounds, made on the fly (no files). iPhones can't vibrate from the web, so sound is the feedback there.
 let audioCtx = null, soundOn = true;
@@ -97,14 +98,6 @@ const contractLine = r => {
   const s = r.ex.filter(m => m[0].slice(0, -1) === m[1].slice(0, -1)).length, u = r.ex.length - s;
   return [s && s + (s > 1 ? " sets" : " set") + " of 3", u && u + (u > 1 ? " runs" : " run") + " of 4"].filter(Boolean).join(" + ");
 };
-const HOW_TO = [
-  ["deal", "Deal", "10 cards in rounds 1–3, 12 in rounds 4–7. The deal moves left each round."],
-  ["draw", "Draw, then discard", "Take the top of the stock or the discard pile, then discard one."],
-  ["down", "Go down once", "Lay the round's whole goal in one turn. No extra melds after."],
-  ["layoff", "Lay off", "Once down, a player can add cards to any meld on the table."],
-  ["mayi", "Say “May I?”", "Want a discard out of turn? Take it plus one penalty card from the stock."],
-  ["out", "Go out", "First with no cards ends the round. Everyone else counts what's left. Lowest total after 7 rounds wins."],
-];
 // ── Rules & coaching content ──────────────────────────────────────
 // Ported from builds 039ea2e (round coaching)
 // and d1be84c ("Why this rule?" notes, live rule hints, May I? timeline).
@@ -440,7 +433,14 @@ const AWARDS = {
   quickoff: { t: "Quick off the mark", r: 5, how: "First to go out in the game" },
 };
 Object.keys(AWARDS).forEach(k => { AWARDS[k].art = k === "clean" ? "out" : k === "bargain" ? "mayi" : k; });
+// A game never changes in place, so its awards are worked out once and remembered for as long as the game is.
+const AWARD_CACHE = new WeakMap();
 function gameAwards(game) {
+  let a = AWARD_CACHE.get(game);
+  if (!a) AWARD_CACHE.set(game, a = workOutAwards(game));
+  return a.map(x => ({ ...x }));
+}
+function workOutAwards(game) {
   const per = stPerPlayer(game), awards = [];
 
   const o = stTopOne(per, x => x.outs);
@@ -795,15 +795,6 @@ function dealFaces(s) {
 }
 // A picture URL for the avatar, used by the share image.
 const avatarSrc = av => av && av.type === "photo" ? av.src || null : av && av.type === "card" && cardOfAv(av.card) ? cardAvSrc(cardOfAv(av.card)) : null;
-// Crowns for 1st, 2nd and 3rd: gold, silver and bronze, numbered like a game's prize.
-const CROWN_INK = { 1: ["#FFCF33", "#FFF0A6", "#C98500", "#6B4300"], 2: ["#D3DCE6", "#F8FAFC", "#7F8C9B", "#36414D"], 3: ["#EE9A5E", "#FFD3B0", "#AD5A25", "#55260B"] };
-function crownSVG(place) {
-  const [f, hi, edge, ink] = CROWN_INK[place] || CROWN_INK[1], ball = (x, y, r) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '" stroke="' + edge + '" stroke-width="2"/>';
-  return '<svg viewBox="0 0 40 32" xmlns="http://www.w3.org/2000/svg">' +
-    '<path d="M5 11.5l7.5 6.5L20 6l7.5 12 7.5-6.5-3 15.6c-.3 1.6-1.4 2.4-3 2.4H11c-1.6 0-2.7-.8-3-2.4z" fill="' + f + '" stroke="' + edge + '" stroke-width="2.2" stroke-linejoin="round"/>' +
-    '<path d="M8.6 15.4l4.2 3.6L20 9.6l7.2 9.4 4.2-3.6-.7 3.9H9.3z" fill="' + hi + '" opacity=".7"/>' + ball(5, 10.6, 3.1) + ball(20, 5, 3.3) + ball(35, 10.6, 3.1) +
-    '<text x="20" y="27.4" text-anchor="middle" font-family="\'Barlow Semi Condensed\', \'Barlow Condensed\', system-ui, sans-serif" font-weight="800" font-size="11" fill="' + ink + '">' + place + "</text></svg>";
-}
 function Peg({ color, name, size, ring, av }) {
   av = avOf(av, name);
   const p = peg(color), cls = "peg" + (ring ? " ring" : ""), style = { "--peg": p.c, "--peg-ink": p.ink, width: size, height: size, fontSize: size * .42 };
@@ -828,7 +819,9 @@ const DECK_PIPS = (() => { const L = 32, C = 50, R = 68, T = 21, B = 79, four = 
     8: six.concat([[C, 35.5], [C, 64.5]]), 9: tall.concat([[C, 50]]), 10: tall.concat([[C, 30.7], [C, 69.3]]) }; })();
 const suitArt = suit => "art/suits/" + suit + ".webp";
 const useSym = (id, cls) => ce("svg", { className: cls, "aria-hidden": true }, ce("use", { href: "#" + id }));
-function DeckCard({ rank, suit, joker, back, label, style, className, mono, photo, color }) {
+// Court art is drawn at two sizes: small cards (the fan, melds, hands) take the small one; `big` is for a card that fills the stage.
+const courtArt = (key, big) => "art/courts/" + (big ? "" : "sm/") + key + ".webp";
+function DeckCard({ rank, suit, joker, back, label, style, className, mono, photo, color, big }) {
   const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true }, cls = "dcard" + (className ? " " + className : "");
   // A player's own card: their initial in the corners, and their initial or photo in the ring where an ace keeps its pip.
   if (mono) { const ix = ce("b", null, mono);
@@ -837,21 +830,17 @@ function DeckCard({ rank, suit, joker, back, label, style, className, mono, phot
   if (back) return ce("div", { className: cls + " back", style, ...a11y }, ce("div", { className: "face" }, ce("img", { src: "art/card-back-hi.webp", alt: "", width: 796, height: 1112, decoding: "async" })));
   if (joker) { const ix = [ce(Fragment, { key: "s" }, useSym("s-star")), ce("b", { key: "b" }, "JOKER")];
     return ce("div", { className: cls + " joker", style, ...a11y }, ce("div", { className: "face" }, useSym("cardrules", "frame"),
-      ce("span", { className: "ix tl" }, ix), ce("img", { className: "jk", src: "art/courts/joker.webp", alt: "", decoding: "async" }), ce("span", { className: "ix br" }, ix))); }
+      ce("span", { className: "ix tl" }, ix), ce("img", { className: "jk", src: courtArt("joker", big), alt: "", decoding: "async" }), ce("span", { className: "ix br" }, ix))); }
   const pips = DECK_PIPS[rank], court = !pips && rank !== "A", ten = rank === "10" ? " ten" : "";
   const ix = [ce("b", { key: "b" }, rank), ce(Fragment, { key: "s" }, useSym("s-" + suit))];
   const body = rank === "A" ? ce("span", { className: "mid" }, useSym("acering", "ring"), ce("img", { src: suitArt(suit), alt: "", decoding: "async" }))
     : pips ? pips.map(([x, y], i) => ce("img", { key: i, className: "pip" + (y > 50 ? " flip" : ""), style: { "--x": x, "--y": y }, src: suitArt(suit), alt: "", decoding: "async" }))
     : ce("span", { className: "portrait" }, ["top", "bot"].map(k => ce("span", { key: k, className: "half " + k },
-        ce("img", { className: "fig", src: "art/courts/" + suit + "-" + rank.toLowerCase() + ".webp", alt: "", decoding: "async" }), ce("img", { className: "s", src: suitArt(suit), alt: "" }))), ce("i", { className: "cut" }));
+        ce("img", { className: "fig", src: courtArt(suit + "-" + rank.toLowerCase(), big), alt: "", decoding: "async" }), ce("img", { className: "s", src: suitArt(suit), alt: "" }))), ce("i", { className: "cut" }));
   return ce("div", { className: cls, "data-suit": suit, style, ...a11y }, ce("div", { className: "face" }, useSym(court ? "cardrules" : "cardframe", "frame"),
     ce("span", { className: "ix tl" + ten }, ix), body, ce("span", { className: "ix br" + ten }, ix)));
 }
 function Melds({ ex }) { return ce("span", { className: "melds" }, ex.map((m, i) => ce("span", { key: i, className: "meld" }, m.map(c => ce(Card, { key: c, code: c }))))); }
-function Switch({ on, onChange, label }) {
-  return ce("button", { role: "switch", "aria-checked": on, "aria-label": label, className: "switch" + (on ? " on" : ""), onClick: () => { haptic(5); onChange(!on); } },
-    ce("span", { "aria-hidden": true }, on ? "On" : "Off"), ce("i", { "aria-hidden": true }));
-}
 function useCount(value, from = value, delay = 0) {
   const [v, setV] = useState(from), prev = useRef(from);
   useEffect(() => {
@@ -916,8 +905,47 @@ function KSheet({ title, heading, onClose, children, foot, footCls, cls, closeLa
 }
 
 // ── Store: groups + games, saved locally, synced per group ────────
+// A save is read in three steps: parse it, check its shape, mend what can be mended. A copy of anything unreadable
+// or mended goes under RESCUE_KEY first, so nothing a table played is ever overwritten.
+const RESCUE_KEY = "mayi:rescue", isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+let rescued = false;
+// Returns a store every screen can draw, or null when there's nothing to save. `mended` says whether anything changed.
+function repairStore(st) {
+  if (!isObj(st) || !isObj(st.groups) || !isObj(st.games)) return { store: null, mended: true, lost: true };
+  let mended = false, lost = false; const groups = {}, games = {};
+  Object.entries(st.groups).forEach(([id, g]) => {
+    if (!isObj(g)) { mended = lost = true; return; }
+    const players = (Array.isArray(g.players) ? g.players : []).filter(p => isObj(p) && p.id != null);
+    const ok = g.id === id && typeof g.name === "string" && Array.isArray(g.players) && players.length === g.players.length && players.every(p => typeof p.name === "string" && PEGS.some(c => c.k === p.color));
+    if (ok) { groups[id] = g; return; }
+    mended = true; groups[id] = { ...g, id, name: typeof g.name === "string" ? g.name : "My table", players: players.map((p, i) => ({ ...p, name: typeof p.name === "string" ? p.name : "Player " + (i + 1), color: PEGS.some(c => c.k === p.color) ? p.color : PEGS[i % PEGS.length].k })) };
+  });
+  Object.entries(st.games).forEach(([id, g]) => {
+    if (!isObj(g) || !Array.isArray(g.players) || !g.players.length || g.groupId == null) { mended = lost = true; return; }
+    // A game whose table is missing gets its table back, with the players the game remembers.
+    if (!groups[g.groupId]) { mended = lost = true; groups[g.groupId] = { id: g.groupId, name: "Recovered table", code: newCode(), createdAt: now(), updatedAt: now(),
+      players: g.players.map((pid, i) => { const n = isObj(g.names) && isObj(g.names[pid]) ? g.names[pid] : {}; return { id: pid, name: typeof n.name === "string" ? n.name : "Player " + (i + 1), color: PEGS.some(c => c.k === n.color) ? n.color : PEGS[i % PEGS.length].k, ...(n.avatar ? { avatar: n.avatar } : {}) }; }) }; }
+    const round = Number.isInteger(g.round) && g.round >= 0 && g.round <= 6, dealer = Number.isInteger(g.dealer) && g.dealer >= 0;
+    const rows = x => isObj(x) && Object.values(x).every(isObj);
+    if (g.id === id && round && dealer && rows(g.scores) && rows(g.buys) && isObj(g.hands) && isObj(g.rules)) { games[id] = g; return; }
+    const keep = x => isObj(x) ? Object.fromEntries(Object.entries(x).filter(([, v]) => isObj(v))) : {};
+    mended = true; games[id] = { ...g, id, round: round ? g.round : 0, dealer: dealer ? g.dealer : 0, scores: keep(g.scores), buys: keep(g.buys), hands: isObj(g.hands) ? g.hands : {}, rules: isObj(g.rules) ? g.rules : { ...DEFAULT_RULES } };
+  });
+  const listed = Array.isArray(st.groupOrder) ? st.groupOrder : [], order = listed.filter((id, i) => groups[id] && listed.indexOf(id) === i);
+  Object.keys(groups).forEach(id => { if (!order.includes(id)) order.push(id); });
+  if (order.length !== listed.length || order.some((id, i) => id !== listed[i])) mended = true;
+  return { store: mended ? { ...st, groups, games, groupOrder: order } : st, mended, lost };
+}
+function readStore() {
+  let raw = null; try { raw = localStorage.getItem(STORE_KEY); } catch (e) {}
+  if (!raw || raw === "null") return { store: null, raw };
+  let out = { store: null, mended: true, lost: true };
+  try { out = repairStore(JSON.parse(raw)); } catch (e) {}
+  if (out.mended) { rescued = out.lost; try { if (!localStorage.getItem(RESCUE_KEY)) localStorage.setItem(RESCUE_KEY, raw); } catch (e) {} }
+  return { store: out.store, raw };
+}
 function migrate() {
-  const st = loadJSON(STORE_KEY, null); if (st) return st;
+  const st = readStore().store; if (st) return st;
   const s = { groups: {}, games: {}, groupOrder: [] };
   const old = loadJSON("mayi:game:v4", null), hist = loadJSON("mayi:history:v1", []);
   if ((old && old.players && old.players.length) || hist.length) {
@@ -934,14 +962,27 @@ function migrate() {
   return s;
 }
 function useStore() {
-  const [s, setS] = useState(migrate);
-  useEffect(() => { saveJSON(STORE_KEY, s); }, [s]);
+  const [s, setS] = useState(migrate), [full, setFull] = useState(false), seen = useRef(null);
+  useEffect(() => {
+    const text = JSON.stringify(s); if (text === seen.current) return;
+    try { localStorage.setItem(STORE_KEY, text); seen.current = text; setFull(false); } catch (e) { setFull(true); }
+  }, [s]);
+  // Two tabs, or the Home Screen app and Safari: what the other one saved is taken in before this one saves again,
+  // so neither writes an old copy over a newer score.
+  useEffect(() => {
+    const pull = () => { let raw = null; try { raw = localStorage.getItem(STORE_KEY); } catch (e) {}
+      if (!raw || raw === seen.current) return;
+      try { const r = repairStore(JSON.parse(raw)); if (r.store) { seen.current = raw; setS(r.store); } } catch (e) {} };
+    const onStore = e => { if (e.key === STORE_KEY) pull(); }, onVis = () => { if (document.visibilityState === "visible") pull(); };
+    addEventListener("storage", onStore); addEventListener("pageshow", onVis); document.addEventListener("visibilitychange", onVis);
+    return () => { removeEventListener("storage", onStore); removeEventListener("pageshow", onVis); document.removeEventListener("visibilitychange", onVis); };
+  }, []);
   const api = useMemo(() => ({
     set: setS,
     group: (id, fn) => setS(x => ({ ...x, groups: { ...x.groups, [id]: { ...fn(x.groups[id]), updatedAt: now() } } })),
     game: (id, fn) => setS(x => { const g = fn(x.games[id]); return { ...x, games: { ...x.games, [id]: { ...g, updatedAt: now() } }, groups: { ...x.groups, [g.groupId]: { ...x.groups[g.groupId], updatedAt: now() } } }; }),
   }), []);
-  return [s, api];
+  return [s, api, full];
 }
 
 // ── Merging two copies of a table ─────────────────────────────────
@@ -975,33 +1016,19 @@ const LAGOON = { bg: "#0B5866", surface: "rgba(3,38,46,.5)", fill: "rgba(3,38,46
   cta: "#136F78", ctaHi: "#24979C", ctaEdge: "#083E46", ctaInk: "#FFF7E2",
   gold: "#F4D27A", goldRing: "#E9B44C", goldSoft: "rgba(233,180,76,.18)", red: "#FFB4BC", out: "#8CF0C4", outSoft: "rgba(140,240,196,.16)", focus: "#FFE39A" };
 const LOOKS = {
-  table: { name: "Game night", desc: "Royal blue and sunny yellow", swatch: ["#2A5BEA", "#FFC83D"], water: true,
-    light: { bg: "#EAF0FF", surface: "#FFFFFF", fill: "#DEE6FB", line: "rgba(20,36,92,.14)", ink: "#141B3D", ink2: "#3E4770", ink3: "#5A6390",
-      band: "#2A5BEA", band2: "#1A3BC0", bandInk: "#FFFFFF", bandInk2: "rgba(255,255,255,.86)", accent: "#2152E0", accentInk: "#FFFFFF", accentSoft: "#DCE6FF", ...CTA,
-      gold: "#9A6200", goldRing: "#FFB800", goldSoft: "#FFF1C9", red: "#D6243A", out: "#0F8043", outSoft: "#DDF5E7", focus: "#7D4FE0" },
+  table: { name: "Game night", desc: "Royal blue and sunny yellow", swatch: ["#2A5BEA", "#FFC83D"],
     dark: { bg: "#1A2B74", surface: "rgba(6,12,46,.5)", fill: "rgba(6,12,46,.42)", line: "rgba(255,255,255,.12)", ink: "#F1F4FF", ink2: "#BBC4EA", ink3: "#959FCA",
       band: "#2A57E0", band2: "#162E98", bandInk: "#FFFFFF", bandInk2: "rgba(255,255,255,.84)", accent: "#8FB0FF", accentInk: "#0A1440", accentSoft: "rgba(143,176,255,.16)", ...CTA,
       gold: "#FFD166", goldRing: "#FFC83D", goldSoft: "rgba(255,200,61,.14)", red: "#FF7B8A", out: "#4FD98C", outSoft: "rgba(79,217,140,.16)", focus: "#B9A4FF" } },
-  lime: { name: "Lime", desc: "Fresh green, like a picnic table", swatch: ["#8ED245", "#2A5BEA"], water: true,
-    light: { bg: "#EEF8E4", surface: "#FFFFFF", fill: "#E1EFD3", line: "rgba(24,52,18,.14)", ink: "#13240F", ink2: "#3D5136", ink3: "#566B4E",
-      band: "#8ED245", band2: "#5DB52A", bandInk: "#123015", bandInk2: "rgba(18,48,21,.8)", accent: "#2E7D12", accentInk: "#FFFFFF", accentSoft: "#DDF0CC", ...CTA,
-      gold: "#8A5800", goldRing: "#FFB800", goldSoft: "#FFF1C9", red: "#D6243A", out: "#0F8043", outSoft: "#DDF5E7", focus: "#2A5BEA" },
+  lime: { name: "Lime", desc: "Fresh green, like a picnic table", swatch: ["#8ED245", "#2A5BEA"],
     dark: { bg: "#2C5212", surface: "rgba(6,22,6,.5)", fill: "rgba(6,22,6,.42)", line: "rgba(255,255,255,.12)", ink: "#F0F8EA", ink2: "#BCD0B2", ink3: "#97AD8C",
       band: "#7BC23A", band2: "#4E9A22", bandInk: "#0F2610", bandInk2: "rgba(15,38,16,.8)", accent: "#A6E36A", accentInk: "#0F2610", accentSoft: "rgba(166,227,106,.15)", ...CTA,
       gold: "#FFD166", goldRing: "#FFC83D", goldSoft: "rgba(255,200,61,.14)", red: "#FF7B8A", out: "#4FD98C", outSoft: "rgba(79,217,140,.16)", focus: "#8FB0FF" } },
-  midnight: { name: "Lagoon", desc: "Deep teal water and gold", swatch: ["#0B5866", "#E9B44C"], ground: true, light: LAGOON, dark: LAGOON },
-  parlour: { name: "Cherry", desc: "Candy red and lemon yellow", swatch: ["#D42445", "#FFC83D"], water: true,
-    light: { bg: "#FFEEF0", surface: "#FFFFFF", fill: "#F8DFE3", line: "rgba(80,14,28,.13)", ink: "#2A0E15", ink2: "#5B3940", ink3: "#78545B",
-      band: "#D42445", band2: "#A3133A", bandInk: "#FFFFFF", bandInk2: "rgba(255,255,255,.86)", accent: "#C4163A", accentInk: "#FFFFFF", accentSoft: "#FFDDE3", ...CTA,
-      gold: "#8A5800", goldRing: "#FFB800", goldSoft: "#FFF1C9", red: "#B0102F", out: "#0F8043", outSoft: "#DDF5E7", focus: "#2A5BEA" },
+  midnight: { name: "Lagoon", desc: "Deep teal water and gold", swatch: ["#0B5866", "#E9B44C"], dark: LAGOON },
+  parlour: { name: "Cherry", desc: "Candy red and lemon yellow", swatch: ["#D42445", "#FFC83D"],
     dark: { bg: "#6C1835", surface: "rgba(34,4,14,.5)", fill: "rgba(34,4,14,.42)", line: "rgba(255,255,255,.12)", ink: "#FFF0F2", ink2: "#E0B9C0", ink3: "#BE959D",
       band: "#C21E40", band2: "#7E0C2C", bandInk: "#FFFFFF", bandInk2: "rgba(255,255,255,.84)", accent: "#FF8FA3", accentInk: "#2A0710", accentSoft: "rgba(255,143,163,.15)", ...CTA,
       gold: "#FFD166", goldRing: "#FFC83D", goldSoft: "rgba(255,200,61,.14)", red: "#FF7B8A", out: "#4FD98C", outSoft: "rgba(79,217,140,.16)", focus: "#8FB0FF" } },
-  daylight: { name: "Daylight", desc: "Maximum contrast for playing outside", swatch: ["#000000", "#FFFFFF"],
-    light: { bg: "#FFFFFF", surface: "#FFFFFF", fill: "#EDEFF1", line: "rgba(0,0,0,.28)", ink: "#000000", ink2: "#1E1E1E", ink3: "#3D3D3D",
-      band: "#FFFFFF", band2: "#FFFFFF", bandInk: "#000000", bandInk2: "#1E1E1E", accent: "#000000", accentInk: "#FFFFFF", accentSoft: "#EDEFF1",
-      cta: "#000000", ctaHi: "#000000", ctaEdge: "#000000", ctaInk: "#FFFFFF",
-      gold: "#6B4700", goldRing: "#B07A00", goldSoft: "#FFF1C7", red: "#A00000", out: "#005A2B", outSoft: "#D6F2E1", focus: "#0047D6" } },
 };
 // ── Card scanner and hand coach (Claude, with the player's own API key) ──
 // The key stays on this device. Requests go straight from the browser to Anthropic.
@@ -1076,8 +1103,8 @@ function adviseHand(dataUrl, round, rules) {
     "cards: the cards you read, like 7♠ 7♥ 9♦. have: melds or near-melds they already hold. aim: what to build toward. keep: cards to keep and why. discard: the best card to discard next and why. tip: one extra tip.", COACH_SCHEMA);
 }
 const SETTINGS_KEY = "mayi:settings:v6";
-const loadSettings = () => ({ look: "midnight", ...loadJSON(SETTINGS_KEY, {}) });
-// Looks mapped onto the Lagoon materials. Daylight shows Lagoon until it is mapped too.
+const loadSettings = () => { const st = loadJSON(SETTINGS_KEY, {}); return { look: "midnight", ...(isObj(st) ? st : {}) }; };
+// The looks a table can wear.
 const MAPPED_LOOKS = ["midnight", "table", "lime", "parlour"];
 // Looks belong to tables (owner's call, 22 Nov): a table's page and its games wear its look; Play, Learn, Stats and Settings stay on the lagoon.
 // A table made before looks belonged to tables has none, and shows Lagoon.
@@ -1090,33 +1117,14 @@ const LOOK_TILE = { midnight: { c: ["#3DBDB1", "#1C8E9D", "#0B5866"], art: "crow
   lime: { c: ["#A8DB62", "#458F25", "#1F5212"], art: "jewel-club", blk: "jade" }, parlour: { c: ["#F07080", "#C42645", "#680D26"], art: "jewel-heart", blk: "ruby" } };
 function applyLook(chosen) {
   // Every mapped look is deep water under cream text, so each one uses its deep colours in light and dark alike. (A pale ground would hide the cream headings.)
-  const name = MAPPED_LOOKS.includes(chosen) ? chosen : "midnight", L = LOOKS[name] || LOOKS.table, dark = !!L.dark, t = dark ? L.dark : L.light;
+  const name = MAPPED_LOOKS.includes(chosen) ? chosen : "midnight", L = LOOKS[name], t = L.dark;
   const root = document.documentElement;
   Object.entries(t).forEach(([k, v]) => root.style.setProperty("--" + k.replace(/[A-Z]/g, m => "-" + m.toLowerCase()), v));
-  root.dataset.look = name; root.dataset.scheme = dark ? "dark" : "light"; root.style.colorScheme = L.ground || dark ? "dark" : "light";
-  if (L.ground || L.water) root.dataset.ground = ""; else delete root.dataset.ground;
+  root.dataset.look = name; root.dataset.scheme = "dark"; root.style.colorScheme = "dark"; root.dataset.ground = "";
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.bg;
 }
 
 // ── iOS chrome: large title that collapses into a blurred bar ─────
-function useScrolled(px) {
-  const [s, setS] = useState(false);
-  useEffect(() => { const h = () => setS(scrollY > px); h(); addEventListener("scroll", h, { passive: true }); return () => removeEventListener("scroll", h); }, []);
-  return s;
-}
-function Page({ title, back, onBack, actions, children, className, footer, hero, brand, top }) {
-  const collapsed = useScrolled(44);
-  const heroTop = !top && hero ? ce("section", { className: "ptop" }, ce("div", { className: "ptop-in" }, ce("h1", { className: "ptop-title" }, title), hero)) : null;
-  return ce("div", { className: "page " + (className || "") + (top || hero ? " has-top" : "") },
-    ce("header", { className: "nav" + (collapsed ? " collapsed" : "") },
-      ce("div", { className: "nav-row" },
-        ce("div", { className: "nav-l" }, onBack && ce("button", { className: "nav-back", onClick: onBack }, ce("span", { className: "nb-ic", "aria-hidden": true }, ce(Icon, { n: "back", size: 20 })), ce("span", null, back))),
-        ce("div", { className: "nav-title", "aria-hidden": !collapsed }, title),
-        ce("div", { className: "nav-r" }, actions))),
-    top || heroTop,
-    ce("main", { className: "content" }, top || hero ? null : brand || ce("h1", { className: "large-title" }, title), children),
-    footer);
-}
 function List({ header, footer, children }) {
   return ce("section", { className: "group" }, header && ce("h2", { className: "group-h" }, header), ce("div", { className: "list" }, children), footer && ce("p", { className: "group-f" }, footer));
 }function Row({ lead, title, sub, trail, onClick, chevron, tone }) {
@@ -1132,7 +1140,7 @@ function List({ header, footer, children }) {
    App
    ================================================================ */
 function App() {
-  const [raw, api] = useStore(), s = useMemo(() => dealFaces(raw), [raw]);
+  const [raw, api, full] = useStore(), s = useMemo(() => dealFaces(raw), [raw]);
   const wide = useMedia("(min-width: 900px)"), desk = useMedia("(min-width: 1100px)");
   const [settings, setSettings] = useState(loadSettings);
   // Calm is known before the first screen draws, so nothing on it starts moving and then stops.
@@ -1147,14 +1155,31 @@ function App() {
   });
   // The look follows the place: a table's page, its games and its results wear the table's look.
   const lookGame = view.gameId && s.games[view.gameId], lookGroup = ["group", "game", "recap"].includes(view.at) && s.groups[view.groupId || (lookGame && lookGame.groupId)];
+  const [sheet, setSheet] = useState(null), neutralSheet = !!sheet && (sheet.type === "house" || sheet.type === "rules");
+  // The round guide and House rules stay on the lagoon too, even when opened from a game.
   // Play, Learn, Stats and Settings stay neutral on the lagoon, whatever table was played last (owner, 25 Nov).
-  const lookNow = lookGroup ? tableLook(lookGroup) : "midnight";
+  const lookNow = lookGroup && !neutralSheet ? tableLook(lookGroup) : "midnight";
   useLayoutEffect(() => { applyLook(lookNow); }, [lookNow]);
-  const [sheet, setSheet] = useState(null), [intro, setIntro] = useState(introDue);
+  const [intro, setIntro] = useState(introDue);
   const [toast, setToast] = useState(null);
   useEffect(() => { if (!toast || toast.stay) return; const t = setTimeout(() => setToast(null), toast.undo ? 6000 : toast.sub ? 3800 : 2800); return () => clearTimeout(t); }, [toast]);
   // After something is removed (a game ended, a table deleted), focus lands on Undo, so a screen reader hears what happened and can take it back.
   useEffect(() => { if (!toast || !toast.undo) return; const t = setTimeout(() => { const b = document.querySelector(".toast-undo"); if (b) b.focus({ preventScroll: true }); }, 80); return () => clearTimeout(t); }, [toast]);
+  // The phone is full: say so once, with a way to keep the scores. It goes when a save works again.
+  useEffect(() => { if (full) setToast({ text: "This phone is full", sub: "New scores aren't being saved. Save a backup, then free some space", stay: true, full: true, act: { label: "Save a backup", fn: () => downloadBackup(sNow.current) } });
+    else setToast(t => t && t.full ? null : t); }, [full]);
+  const sNow = useRef(s); sNow.current = s;
+  useEffect(() => { if (rescued) setToast({ text: "Some saved data was damaged", sub: "What could be read is here. Save a copy of the rest", stay: true, act: { label: "Save a copy", fn: () => { downloadRescue(); setToast(null); } } }); }, []);
+  // Each screen names itself, and focus moves to its heading, so a screen reader hears where it landed.
+  const firstView = useRef(true);
+  useEffect(() => {
+    const here = view.at === "group" || view.at === "game" || view.at === "recap" ? (s.groups[view.groupId || (s.games[view.gameId] || {}).groupId] || {}).name : { learn: "How to play", stats: "Stats", settings: "Settings", newtable: "New table" }[view.at];
+    document.title = here ? here + " · May I?" : "May I?";
+    if (firstView.current) { firstView.current = false; return; }
+    const t = setTimeout(() => { if (document.activeElement && document.activeElement !== document.body) return;
+      const h = document.querySelector("#root h1"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }, 60);
+    return () => clearTimeout(t);
+  }, [view.at, view.groupId, view.gameId]);
   // Destructive actions happen at once and offer Undo, instead of asking twice.
   // Updates while the app is open (owner, 24 Nov): check version.json on opening, on coming back to the app, and every 30 minutes.
   // With nothing going on, a newer version reloads straight away (every score is already saved). During a game or with a sheet open,
@@ -1168,7 +1193,10 @@ function App() {
     const check = () => fetch("./version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => {
       if (!d || !d.v || d.v === mine) return;
       upd.current.due = true;
-      if (!busyNow()) { location.reload(); return; }
+      // Reloaded once for a version already: on a weak signal the saved copy can come back, and it must not reload for ever.
+      let tried = null; try { tried = sessionStorage.getItem("mayi:upd"); } catch (e) {}
+      if (!busyNow() && tried !== d.v) { try { sessionStorage.setItem("mayi:upd", d.v); } catch (e) { return; } location.reload(); return; }
+      if (!busyNow()) { upd.current.due = false; return; }
       if (!told) { told = true; setToast({ text: "New version ready", sub: "Refresh when it suits the table", stay: true, act: { label: "Refresh", fn: () => location.reload() } }); }
     }).catch(() => {});
     check();
@@ -1235,7 +1263,7 @@ function App() {
       setToast({ text: "Game reopened" }); go({ at: "game", gameId: g.id }); } : null,
     onDelete: () => withUndo("Game deleted", () => { api.set(x => { const games = { ...x.games }; delete games[g.id]; return { ...x, games }; }); go({ at: "group", groupId: g.groupId }); }) });
   else if (view.at === "settings") screen = ce(SettingsPage, { s, settings, setSettings, go, open, setToast, tab: !view.back, onBack: () => go(view.back || { at: "home" }),
-    onRestore: st => withUndo("Backup loaded", () => api.set(() => st)) });
+    onRestore: st => withUndo("Backup loaded", () => api.set(x => repairStore(st).store || x)) });
   else if (view.at === "learn") screen = ce(LearnPage, { s, open, go });
   else if (view.at === "stats") screen = ce(StatsPage, { s, open, go });
   else screen = ce(Home, { s, open, go, onFirst: firstGame });
@@ -1315,7 +1343,7 @@ function Home({ s, open, go, onFirst }) {
   // "New game" is another game for a table that already exists, so the button names the table: the one played at most recently.
   const lastAny = Object.values(s.games).filter(g => s.groups[g.groupId]).sort((a, b) => (b.updatedAt || b.endedAt || 0) - (a.updatedAt || a.endedAt || 0))[0], nextT = lastAny ? s.groups[lastAny.groupId] : groups[groups.length - 1];
   return ce("div", { className: "kit kscreen khome" },
-    ce("div", { className: "ph-nav lc-brand" }, ce("img", { className: "lc-mark", src: "art/logo-emblem.webp", alt: "", decoding: "async" }), ce("h1", { className: "lbl" }, "May I?")),
+    ce("header", { className: "ph-nav lc-brand" }, ce("img", { className: "lc-mark", src: "art/logo-emblem.webp", alt: "", decoding: "async" }), ce("h1", { className: "lbl" }, "May I?")),
     ce("main", { className: "ph-body lc-pad lc-home" + (lives.length ? " busy" : "") },
       lives.map(({ g, game }) => { const pl = plOf(g, game), tt = ROUNDS.some((_, i) => roundDone(game, i)) ? [...totalsOf(game)].sort((a, b) => a.total - b.total) : [], lead = tt[0] && !(tt[1] && tt[1].total === tt[0].total) ? pl(tt[0].id) : null;
         const lav = lead && avOf(lead.avatar, lead.name), lcard = lav && lav.type === "card" && cardOfAv(lav.card);
@@ -1409,7 +1437,7 @@ function LastGame({ s, game, go, withTable, activeGroup }) {
     ce("div", { className: "lc-last-head" },
       ce("h2", { className: "lc-h" }, isSameTable ? "Last game at " + lg.name : "Last game"),
       isSameTable && ce("span", { className: "lc-last-pill" }, "Active table")),
-    ce("button", { className: "lc-moment", onClick: () => go({ at: "recap", gameId: game.id }), "aria-label": title + ". " + sub + ". See the results" },
+    ce("button", { className: "lc-moment", onClick: () => go({ at: "recap", gameId: game.id }), "aria-label": title + ", " + sub + ". See the results" },
       ce("span", { className: "lc-mo-art", "aria-hidden": true }, card ? ce(DeckCard, faceProps(av.card)) : ce(Tok, { p: w, cls: "lc-mo-tok" }), ce("img", { className: "lc-mo-crown", src: "art/crown.webp", alt: "" })),
       ce("span", { className: "lc-mo-t" }, ce("b", null, title), ce("small", null, sub)),
       kIcon("chev", "chev")),
@@ -1489,7 +1517,7 @@ function FirstRun({ onDeal, go, open, sub, taken }) {
   const label = two ? "Deal the first hand" : ready.length === 1 ? "Add one more name" : "Add two names to start";
   const start = () => { try { sessionStorage.removeItem(FIRST_KEY); } catch (e) {} onDeal(dealTableName(taken), ready.map(({ keep, ...p }) => ({ ...p, name: p.name.trim() })), Math.max(0, ready.indexOf(dealer)), rules); };
   return ce("div", { className: "kit kscreen kfirst" + (sub ? " ksub" : "") },
-    sub ? ce("div", { className: "ph-nav" }, ce("button", { className: "ib", onClick: () => go({ at: "home" }), "aria-label": "Back to home" }, kIcon("chevl")), ce("span", { className: "lbl" }, "Home"))
+    sub ? ce("header", { className: "ph-nav" }, ce("button", { className: "ib", onClick: () => go({ at: "home" }), "aria-label": "Back to home" }, kIcon("chevl")), ce("span", { className: "lbl" }, "Home"))
       : null,
     ce("main", { className: "ph-body lc-pad lc-first" + (players.length ? " started" : "") },
       !sub && ce(HomeHero),
@@ -1627,10 +1655,6 @@ function KHouseRules({ rules, up }) {
     step("aceValue", "Ace points", ACES, acePoints(rules), v => up("aceValue", v), v => v),
     step("jokerValue", "Joker points", JOKERS, wildPoints(rules), v => up("jokerValue", v), v => v));
 }
-// Each round deals the mini card in a new suit.
-const ROUND_SUITS = ["heart", "spade", "diamond", "club"];
-// Home's hand: three sevens and the Joker. A tap spreads it, the way you'd fan a hand to check it.
-const HERO_HAND = [["7", "heart"], ["7", "spade"], ["7", "club"], null];
 
 // ── Table (group) page ────────────────────────────────────────────
 function GroupPage({ s, group, open, go }) {
@@ -1667,7 +1691,7 @@ function GroupPage({ s, group, open, go }) {
   if (tiles.length < 3 && rec.lowestWin && games.length > 1) tiles.push(["trophy", rec.lowestWin.v, "Lowest winning score, " + rec.lowestWin.ids.map(nm).join(" & ")]);
   const short = group.players.length < 2;
   return ce("div", { className: "kit kscreen ktable" },
-    ce("div", { className: "ph-nav" },
+    ce("header", { className: "ph-nav" },
       ce("button", { className: "ib", onClick: () => go({ at: "home" }), "aria-label": "Back to home" }, kIcon("chevl")),
       ce("span", { className: "lbl" }, group.name), ce("span", { className: "sp" }),
       ce("button", { className: "ib", onClick: () => open("table", { groupId: group.id }), "aria-label": "Table settings" }, kIcon("gear"))),
@@ -1724,7 +1748,7 @@ function ProfileSheet({ onClose, s, group, playerId, onDress }) {
   const line = pr.streak.current > 1 ? "On a " + pr.streak.current + "-game winning streak" : pr.wins ? stPlural(pr.wins, "win") + " at " + group.name : "Still chasing a first win at " + group.name;
   return ce(KSheet, { title: p.name + "'s profile", onClose, cls: "profile", bare: true },
     ce("div", { className: "pf-stage", style: { "--peg": peg(p.color).c } },
-      av.type === "card" ? ce("span", { className: "pf-card" }, ce(DeckCard, faceProps(av.card))) : ce(Tok, { p, cls: "pf-tok" })),
+      av.type === "card" ? ce("span", { className: "pf-card" }, ce(DeckCard, { big: true, ...faceProps(av.card) })) : ce(Tok, { p, cls: "pf-tok" })),
     ce("div", { className: "pf-who" }, ce("h3", null, p.name),
       onDress && ce("button", { className: "pf-dress", onClick: onDress }, kIcon("hanger"), "Dress up"),
       ce("p", null, (pr.streak.current > 1 || pr.wins > 0) && ce("img", { src: "art/crown.webp", alt: "" }), line)),
@@ -1856,7 +1880,7 @@ function GameScreen({ s, api, game, open, go, wide, setToast, level, fixAsk }) {
   // Any tap on the round itself (not the banner, not a sheet over it) puts the banner away.
   const onRoundTap = e => { if (news && !standings && roundEl.current && roundEl.current.contains(e.target) && !e.target.closest(".lr-news")) setNews(null); };
   return ce("div", { ref: roundEl, className: "kit kscreen kround" + (news ? " has-news" : ""), onPointerDownCapture: onRoundTap },
-    ce("div", { className: "ph-nav" },
+    ce("header", { className: "ph-nav" },
       ce("button", { className: "ib", onClick: () => go({ at: "group", groupId: group.id }), "aria-label": "Back to " + group.name }, kIcon("chevl")),
       ce("span", { className: "lbl" }, group.name), ce("span", { className: "sp" }),
       kGuideBtn(() => open("rules", { gameId: game.id })),
@@ -2046,12 +2070,12 @@ function ScorePad({ game, pl, start, round, rs, setScore, onClose, onDone, fixin
   const aceV = rules.aceValue == null && rules.acesPosition === "both" ? "1 or 15" : String(acePoints(rules));
   const vals = [[rules.twosWild ? "3 to 9" : "2 to 9", "face value"], ["10, J, Q, K", "10 each"], ["Ace", aceV], [rules.twosWild ? "Joker or 2" : "Joker", String(wildPoints(rules))]];
   const left = [ce("div", { key: "s", className: "lb-step" }, ce("h1", null, title), ce("p", { className: "ls-lead" }, picked ? (wide ? "Count each hand on the right, or type what's left." : "Type what's left in each hand, or tap the cards to count it.") : "Who went out first?"),
-        picked && ce("p", { className: "ls-vals", "aria-label": "What each card is worth: " + vals.map(([k, v]) => k + ", " + v).join("; ") }, vals.map(([k, v]) => ce("span", { key: k, "aria-hidden": true }, k, ce("b", null, v))))),
+        picked && ce("p", { className: "ls-vals" }, ce("span", { className: "vh" }, "What each card is worth: " + vals.map(([k, v]) => k + ", " + v).join("; ")), vals.map(([k, v]) => ce("span", { key: k, "aria-hidden": true }, k, ce("b", null, v))))),
       ce("div", { key: "r", className: "ls-rows" + (picked ? " picked" : "") }, rows),
       ce("p", { key: "t", className: "ls-status" + (ok ? " ok" : ""), role: "status" }, status),
       !outId && ce("button", { key: "n", className: "link lb-center ls-none", "aria-pressed": !!noOut, onClick: () => { haptic(6); setNoOut(!noOut); } }, noOut ? "Nobody went out ✓" : "Nobody went out")];
   return onTop(ce("div", { ref: me, className: "kit kscreen kscore" + (wide ? " wide" : ""), role: "dialog", "aria-modal": true, "aria-label": title, onScroll: navBack },
-    ce("div", { className: "ph-nav" },
+    ce("header", { className: "ph-nav" },
       ce("button", { className: "ib", onClick: onClose, "aria-label": "Back to the round" }, kIcon("chevl")),
       ce("span", { className: "lbl" }, "Round " + (R + 1)), ce("span", { className: "sp" }),
       onRules ? kGuideBtn(onRules) : ce("button", { className: "ib", onClick: onClose, "aria-label": "Close the score pad" }, kIcon("xmark"))),
@@ -2152,8 +2176,8 @@ function Leaderboard({ rows, from, deal, big, dealIn, label, unit, hi, onPick })
     sorted.map((o, i) => {
       const first = sorted.findIndex(x => x.total === o.total) + 1, same = sorted.filter(x => x.total === o.total).length, pos = from1 + first - 1, lead = pos === 1;
       const hl = o.hl || "", cut = hl.indexOf(" · ");
-      const tap = onPick ? { role: "button", tabIndex: 0, onClick: () => onPick(o.id), onKeyDown: e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(o.id)) } : null;
-      return ce("li", { key: o.id, className: (lead ? "lead" : "") + (onPick ? " tap" : ""), style: { "--i": i }, ...tap },
+      return ce("li", { key: o.id, className: (lead ? "lead" : "") + (onPick ? " tap" : ""), style: { "--i": i } },
+        onPick && ce("button", { className: "ldr-tap", "aria-label": o.p.name + ", open their profile", onClick: () => onPick(o.id) }),
         ce("span", { className: "ldr-pos" }, same > 1 && ce("span", { className: "vh" }, "Joint "), pos, ce("small", null, ordOf(pos)),
           o.mv ? ce("i", { className: "ldr-mv " + (o.mv > 0 ? "up" : "dn") }, ce("span", { "aria-hidden": true }, o.mv > 0 ? "▲" : "▼"), ce("span", { className: "vh" }, (o.mv > 0 ? "up " : "down ") + Math.abs(o.mv))) : null),
         ce("span", { className: "ldr-face" }, ce(Tok, { p: o.p }), lead && ce("img", { className: "ldr-crown", src: "art/crown.webp", alt: "" })),
@@ -2198,20 +2222,6 @@ function roundHighlights(game, R) {
   [...ids].sort((a, b) => after[a] - after[b]).forEach(id => { const o = out[id]; if (said.has(o.hl)) { o.ic = null; o.hl = ""; } else said.add(o.hl); });
   return out;
 }
-// The kit's round guide card (docs/ui-kit.html .gcard), from the app's own seven rounds.
-const GLYPH = { S: "♠", H: "♥", D: "♦", C: "♣" };
-function GuideCard({ r }) {
-  const isSet = m => m[0].slice(0, -1) === m[1].slice(0, -1), lay = r.ex.reduce((s, m) => s + (isSet(m) ? 3 : 4), 0);
-  const sets = r.ex.filter(isSet).length, runs = r.ex.length - sets;
-  const line = [sets && sets + (sets > 1 ? " sets" : " set"), runs && runs + (runs > 1 ? " runs" : " run")].filter(Boolean).join(" + ").replace(/^(\d) sets$/, "$1 sets of 3").replace(/^(\d) runs$/, "$1 runs of 4");
-  const pc = (c, k) => { if (c === "JKR") return ce("span", { key: k, className: "pc h" }, ce("b", null, "J"), ce("i", null, "★")); const s = c.slice(-1);
-    return ce("span", { key: k, className: "pc" + (s === "H" || s === "D" ? " h" : s === "C" ? " c" : "") }, ce("b", null, c.slice(0, -1)), ce("i", null, GLYPH[s])); };
-  return ce("article", { className: "gcard", "aria-label": "Round " + r.n + " of 7, " + r.name },
-    ce("span", { className: "num" }, r.n), ce("h3", null, r.name), ce("span", { className: "line" }, line),
-    ce("div", { className: "melds" + (r.ex.length > 2 ? " m3" : "") }, r.ex.map((m, i) => ce("span", { key: i, className: "meld" }, m.map(pc)))),
-    ce("div", { className: "facts" }, ce("span", null, ce("b", null, r.cards), "cards dealt"), ce("span", null, ce("b", null, lay), "to lay down"), ce("span", null, ce("b", null, r.cards - lay), "left over")),
-    ce("p", { className: "watch" }, ce("span", { className: "tipm", "aria-hidden": true }, kIcon("bulb")), ce("span", null, ce("b", null, "Tip"), r.goOut ? "Go out in one turn. No final discard." : r.watch)));
-}
 // The round that just closed, in one line: who went out and who leads, with Standings and Undo. Read aloud if asked.
 function RoundNews({ game, pl, from, onStandings, onUndo }) {
   const rs = game.scores[from] || {}, outId = game.players.find(id => rs[id] === 0), t = totalsOf(game);
@@ -2236,14 +2246,16 @@ function BetweenScreen({ game, pl, from, onPlay, onUndo, onMenu, onRules }) {
   const live = from >= 1 && next < 7, notes = live ? chaseNotes({ ...game, status: "live" }, id => pl(id).name) : [], chase = notes[0] || null;
   const race = live ? gameAwards(game).filter(a => a.id && AWARDS[a.key]).slice(0, 3) : [];
   if (outId && hls[outId] && hls[outId].ic === "out") hls[outId].hl = "Went out";
+  useEffect(() => { lockPage(true); return () => lockPage(false); }, []);
+  useEffect(() => { const b = document.querySelector(".kbetween .ph-nav .ib"); if (b) b.focus({ preventScroll: true }); }, []);
   return onTop(ce("div", { className: "kit kscreen kbetween", role: "dialog", "aria-modal": true, "aria-label": "After round " + (from + 1), onScroll: navBack },
     ce("div", { className: "lb-glow", "aria-hidden": true }),
-    ce("div", { className: "ph-nav" },
+    ce("header", { className: "ph-nav" },
       ce("button", { className: "ib", onClick: onPlay, "aria-label": "Back to the round" }, kIcon("chevl")),
       ce("span", { className: "lbl" }, "After round " + (from + 1)), ce("span", { className: "sp" }),
       onRules && kGuideBtn(onRules),
       ce("button", { className: "ib", onClick: onMenu, "aria-label": "Game menu" }, kIcon("more"))),
-    ce("main", { className: "ph-body lb-between" },
+    ce("div", { className: "ph-body lb-between" },
       ce("h1", { className: "won lb-won" }, ce("img", { src: "art/icons/" + (outId ? "out" : "steady") + ".webp", alt: "" }), outId ? pl(outId).name + " went out" : "Nobody went out"),
       ce(Leaderboard, { rows, deal: nd, dealIn: true, label: "Standings after round " + (from + 1) }),
       race.length > 0 && ce("section", { className: "lb-race" }, ce("h2", null, "The chase"),
@@ -2314,7 +2326,7 @@ function Recap({ s, game, go, setToast, rematch, onDelete, onReopen, onTable, se
   const hl = nightHighlights(game, pl, true), winners = top.map(t => pl(t.id));
   const names = winners.map(p => p.name), title = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] + " win!" : names[0] + " wins!";
   const winCard = p => { const av = avOf(p.avatar, p.name), c = av.type === "card" && cardOfAv(av.card);
-    return c ? (c.key === "joker" ? ce(DeckCard, { joker: true }) : ce(DeckCard, { rank: c.rank.toUpperCase(), suit: c.suit }))
+    return c ? (c.key === "joker" ? ce(DeckCard, { big: true, joker: true }) : ce(DeckCard, { big: true, rank: c.rank.toUpperCase(), suit: c.suit }))
       : ce(DeckCard, { mono: (p.name || "?").trim().charAt(0).toUpperCase(), photo: av.type === "photo" ? av.src : null, color: peg(p.color).c }); };
   // Every award the game handed out, rarest first, each with who took it. They get their own section, so the rows above say something else.
   const aws = gameAwards(game).filter(a => a.id && AWARDS[a.key]).sort((x, y) => AWARDS[y.key].r - AWARDS[x.key].r).map(a => ({ a, A: AWARDS[a.key], p: pl(a.id) }));
@@ -2333,7 +2345,7 @@ function Recap({ s, game, go, setToast, rematch, onDelete, onReopen, onTable, se
   const leftRows = sittingOut(game).concat(Object.keys(game.gone || {}).filter(id => !game.players.includes(id) && Object.values(game.scores).some(r => r && typeof r[id] === "number")))
     .filter((id, i, a) => a.indexOf(id) === i).map(id => ({ id, p: pl(id), total: Object.values(game.scores).reduce((s, r) => s + (r && typeof r[id] === "number" ? r[id] : 0), 0), from: (game.left || {})[id] }));
   const rest = ranked.filter(t => t.total !== best).map(t => ({ id: t.id, p: pl(t.id), total: t.total, ...hl[t.id] }));
-  return ce("div", { className: "kit kscreen kresults" },
+  return ce("div", { className: "kit kscreen kresults", role: "main" },
     ce("section", { key: "fin" + take, className: "finale lb-fin" + (settled ? " settled" : ""), onClick: settled ? undefined : () => setSettled(true) },
       ce("svg", { className: "rays", viewBox: "-100 -100 200 200", "aria-hidden": true }, ce("path", { d: FIN_RAYS, fill: "#FFE9A6", opacity: .22 })),
       ce("div", { className: "ph-nav lb-finnav" },
@@ -2676,7 +2688,7 @@ function AvatarSheet({ player, taken, onClose, onSave, dress }) {
       ce("div", { className: "dr-stage" },
         mode === "card" && ce(Fragment, null,
           ce("span", { className: "dr-peek" }, ce(Tok, { p: { name: player.name, color, avatar: preview } }), ce("small", null, "At the table")),
-          ce("span", { key: card + dealt, className: "dr-card", "aria-hidden": true }, ce(DeckCard, faceProps(card))),
+          ce("span", { key: card + dealt, className: "dr-card", "aria-hidden": true }, ce(DeckCard, { big: true, ...faceProps(card) })),
           ce("div", { className: "dr-rail" }, ce("button", { className: "dr-act", onClick: shuffle, "aria-label": "Deal a different card" }, ce(KDie, { n: dface }), ce("span", null, "Shuffle")))),
         mode === "photo" && (raw
           ? ce("div", { className: "av-crop dr-crop", style: { width: 168, height: 168 }, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, "aria-label": "Drag to position the photo" },
@@ -2892,10 +2904,6 @@ function GameMenu({ onClose, game, group, onFinish, onEnd, onSettings, onPlayers
             ce("p", null, ce("b", null, "Finish after round " + done + "?"), partial ? " Round " + (game.round + 1) + " isn't finished, so it won't count." : " The lowest total wins."),
             ce("div", { className: "gm-ask-b" }, ce("button", { className: "kb sm cream", onClick: () => setAsking(false) }, "Keep playing"), ce("button", { className: "kb sm", onClick: onFinish }, "Finish now")))));
 }
-// Look tiles: the house look first, each with its jewel and the water's own colours (top, middle, deep).
-const LOOK_TILES = [["midnight", "art/crown.webp", ["#3DBDB1", "#1C8E9D", "#0B5866"]], ["table", "art/jewel-spade.webp", ["#6F96FF", "#3463D8", "#17337E"]],
-  ["lime", "art/jewel-club.webp", ["#A8DB62", "#458F25", "#1F5212"]], ["parlour", "art/jewel-heart.webp", ["#F07080", "#C42645", "#680D26"]],
-  ["daylight", "art/jewel-diamond.webp", ["#FFFFFF", "#F2F2F2", "#DADADA"]]];
 function HandCoach({ round, rules }) {
   const [busy, setBusy] = useState(false), [res, setRes] = useState(null), [err, setErr] = useState(null), ref = useRef(null);
   async function onPhoto(e) { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -2942,10 +2950,14 @@ function RulesSheet({ onClose, round, rules, setRules, level, onLevel, initialTa
 // A full-screen page over everything, for reading: the Round guide and the cabinet. Back closes it.
 const TIP_AMOUNTS = ["1", "3", "5"];
 // One file with every table, game, award and setting on this phone.
-function downloadBackup() {
-  const d = { app: "May I?", v: 5, savedAt: now(), store: loadJSON(STORE_KEY, null), settings: loadJSON(SETTINGS_KEY, {}) };
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: "application/json" }));
-  a.download = "may-i-backup-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(a); a.click(); a.remove();
+// `store` is the app's own copy when the phone couldn't save it.
+function downloadBackup(store) {
+  downloadText(JSON.stringify({ app: "May I?", v: 5, savedAt: now(), store: store || loadJSON(STORE_KEY, null), settings: loadJSON(SETTINGS_KEY, {}) }), "backup");
+}
+function downloadRescue() { let raw = ""; try { raw = localStorage.getItem(RESCUE_KEY) || localStorage.getItem(STORE_KEY) || ""; } catch (e) {} downloadText(raw, "saved-data"); }
+function downloadText(text, what) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = "may-i-" + what + "-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000); haptic(10);
 }
 // What a phone would lose: finished games and the awards won in them.
@@ -2973,13 +2985,13 @@ function SettingsPage({ s, settings, setSettings, onBack, go, open, onRestore, s
   const saveBackup = () => { downloadBackup(); up("backupAt", now()); toast({ text: "Backup saved", sub: "Keep the file somewhere safe" }); };
   const kept = tally(Object.values((s || loadJSON(STORE_KEY, { games: {} })).games || {}));
   const pickBackup = e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return; const r = new FileReader();
-    r.onload = () => { try { const d = JSON.parse(r.result), st = d.store || d; if (!st || typeof st.groups !== "object" || typeof st.games !== "object" || !Array.isArray(st.groupOrder)) throw 0;
+    r.onload = () => { try { const d = JSON.parse(r.result), st = d.store || d; if (!st || !isObj(st.groups) || !isObj(st.games) || !Array.isArray(st.groupOrder)) throw 0;
         setBk({ st, at: d.savedAt, tables: Object.keys(st.groups).length, games: Object.values(st.games).filter(x => x.status === "done").length }); }
       catch (_) { toast({ text: "That file isn't a May I? backup" }); } };
     r.readAsText(f); };
   // As a tab it is a place with the tab bar. Opened from a game's menu it sits over the game, with a way back and no tabs.
   return ce("div", { className: "kit kscreen ksettings" + (tab ? " ktabbed" : "") },
-    ce("div", { className: "ph-nav" }, !tab && ce("button", { className: "ib", onClick: onBack, "aria-label": "Back" }, kIcon("chevl")), ce("span", { className: "lbl" }, "Settings")),
+    ce("header", { className: "ph-nav" }, !tab && ce("button", { className: "ib", onClick: onBack, "aria-label": "Back" }, kIcon("chevl")), ce("span", { className: "lbl" }, "Settings")),
     ce("main", { className: "ph-body lc-pad lc-set" },
       ce("h1", { className: "vh" }, "Settings"),
       // The tip, one short row near the top; the card opens in a sheet (owner, 24 Nov).
@@ -3056,7 +3068,7 @@ function KPage({ title, onClose, backLabel, cls, bodyCls, children, foot }) {
     return () => setTimeout(() => { if (prev && prev.isConnected && document.activeElement === document.body) prev.focus({ preventScroll: true }); }, 0); }, []);
   return onTop(ce("div", { ref: me, className: "kit kport kpage" + (cls ? " " + cls : "") + (closing ? " out" : ""), role: "dialog", "aria-modal": true, "aria-label": title },
     ce("div", { className: "kpage-in" },
-      ce("div", { className: "ph-nav" }, ce("button", { className: "ib", onClick: close, "aria-label": backLabel || "Back" }, kIcon("chevl")), ce("span", { className: "lbl" }, title)),
+      ce("header", { className: "ph-nav" }, ce("button", { className: "ib", onClick: close, "aria-label": backLabel || "Back" }, kIcon("chevl")), ce("span", { className: "lbl" }, title)),
       ce("div", { className: "ph-body kp-body" + (bodyCls ? " " + bodyCls : "") }, children),
       foot && ce("div", { className: "kp-foot" }, ce("button", { className: "kb", onClick: close }, foot)))));
 }
@@ -3165,7 +3177,7 @@ function LearnPage({ s, open, go }) {
   const rules = { ...DEFAULT_RULES, ...((last && last.rules) || {}) };
   const [tab, setTab] = useState("how");
   return ce("div", { className: "kit kscreen klearn kguide" },
-    ce("div", { className: "ph-nav" }, ce("span", { className: "lbl" }, "How to play")),
+    ce("header", { className: "ph-nav" }, ce("span", { className: "lbl" }, "How to play")),
     ce("main", { className: "ph-body rg-body lc-learn" }, ce("h1", { className: "vh" }, "How to play May I?"),
       ce(RulesBody, { tab, setTab, round: 0, rules, setRules: null, level: null, live: false })));
 }
@@ -3206,7 +3218,7 @@ function Lesson({ rules }) {
   return ce("div", { className: "rg-lesson" },
       ce("div", { ref, onScroll, className: "guides lc-guides", tabIndex: 0, role: "region", "aria-label": "How to play in 7 steps. Scroll sideways for the next step." },
         steps.map(([h, line, ill, say, cls], i) => ce("article", { key: i, className: "gcard", "aria-label": "Step " + (i + 1) + " of 7" },
-          ce("span", { className: "num" }, i + 1), ce("h3", null, h), line && ce("span", { className: "line" }, line),
+          ce("span", { className: "num" }, i + 1), ce("h3", { "aria-level": 2 }, h), line && ce("span", { className: "line" }, line),
           ce("div", { className: "lc-ill" + (cls ? " " + cls : ""), "aria-hidden": true }, ill), ce("p", { className: "lc-say" }, say)))),
       ce("div", { className: "lc-dots", "aria-hidden": true }, steps.map((_, i) => ce("i", { key: i, className: i === step ? "on" : "" }))),
       ce("p", { className: "lc-stepof vh", "aria-live": "polite" }, "Step " + (step + 1) + " of 7"));
@@ -3246,7 +3258,7 @@ function StatsPage({ s, open, go }) {
       if ((g.endedAt || 0) > o.at) { o.at = g.endedAt || 0; o.g = g.groupId; o.id = id; o.p = p; } }); });
   const folk = Object.values(people).sort((a, b) => b.wins - a.wins || b.aw - a.aw || a.p.name.localeCompare(b.p.name));
   return ce("div", { className: "kit kscreen kstats" },
-    ce("div", { className: "ph-nav" }, ce("span", { className: "lbl" }, "Stats")),
+    ce("header", { className: "ph-nav" }, ce("span", { className: "lbl" }, "Stats")),
     ce("main", { className: "ph-body st-body" }, ce("h1", { className: "vh" }, "Stats"),
       ce("div", { className: "st-hero" }, ce("img", { src: "art/crown.webp", alt: "" }),
         ce("p", null, done.length ? stPlural(done.length, "game") + " across " + stPlural(nT, "table") + ", and " + claimed + " of " + AWARD_ORDER.length + " awards claimed"
@@ -3267,8 +3279,6 @@ function StatsPage({ s, open, go }) {
         ce(Shelf, { label: "Hall of fame", lockable: true, sets: [{ key: "hall", label: "Hall of fame", items: hall }] }),
         ce("p", { className: "st-note" }, "Who has won each award most often, across every table. " + (AWARD_ORDER.length - claimed > 0 ? (AWARD_ORDER.length - claimed) + " still to find." : "Every award has a holder.")))));
 }
-// Bottom tabs on the three top-level screens, so nothing important hides behind an icon.
-const TABS = [["home", "play", "Play"], ["learn", "rules", "Learn"], ["stats", "trophy", "Stats"]];
 // Desktop: the tab bar becomes a rail on the left, with every table one click away (kit: Desktop · the table page).
 function DeskRail({ s, view, go }) {
   const here = k => view.at === k ? "page" : undefined;
@@ -3350,23 +3360,9 @@ input { caret-color: var(--accent); }
 /* Nav + pages */
 .page { min-height: 100vh; min-height: 100dvh; padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
 .nav { position: sticky; top: 0; z-index: 10; padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); border-bottom: 1px solid transparent; transition: background .25s, border-color .25s; }
-.nav.collapsed { background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(160%) blur(20px); backdrop-filter: saturate(160%) blur(20px); border-bottom-color: var(--line); }
-.nav-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 60px; max-width: 720px; margin: 0 auto; }
-.nav-l { display: flex; min-width: 0; } .nav-r { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
-.nav-title { font: 700 1.05rem/1.2 var(--display); opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .25s var(--out-e); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48vw; }
-.nav.collapsed .nav-title { opacity: 1; transform: none; }
 /* Back: a round gilt-rimmed button, then the place it returns to in gold capitals */
-.nav-back { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 8px; max-width: 44vw; color: var(--accent); font: 700 .86rem/1 var(--label); letter-spacing: .1em; text-transform: uppercase; }
-.nav-back span:not(.nb-ic) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 1px; }
-.nav-back:active:not(:disabled) { transform: none; }
 /* Round icon buttons: teal enamel in a gilt rim */
-.nav-icon, .nb-ic, .round-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid transparent; color: #FFF7E2;
-  background: linear-gradient(180deg, var(--teal-hi), var(--teal-lo)) padding-box, var(--rim) border-box; box-shadow: inset 0 -3px 0 var(--teal-deep), inset 0 1.5px 0 rgba(255,255,255,.25);
-  transition: transform .12s ease, filter .2s ease; }
-.nav-icon:active:not(:disabled), .round-btn:active:not(:disabled), .nav-back:active .nb-ic { transform: translateY(1px); filter: brightness(.86); }
-.nav-icon.danger { color: #FFB4BC; }
 .content { max-width: 720px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
-.large-title { font: 800 2.3rem/1.04 var(--display); font-variation-settings: "SOFT" 50; letter-spacing: -.015em; margin: 4px 4px 16px; text-wrap: balance; }
 .lede { display: flex; align-items: center; gap: 8px; margin: -6px 4px 6px; color: var(--ink2); }
 .lede svg { color: var(--gold-ring); flex: none; }
 
@@ -3399,7 +3395,6 @@ input { caret-color: var(--accent); }
 .row-input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; font-size: 1rem; outline: none; color: var(--ink); }
 .row-input.solo { padding: 0 16px; min-height: 54px; width: 100%; }
 .row-input::placeholder { color: var(--ink3); }
-.code-in { text-align: center; font: 600 1.5rem var(--num); letter-spacing: .25em; text-transform: uppercase; }
 
 /* Buttons: enamel inside a gilt rim, with a gem stud at each end (kit .kb).
    Teal is the main action, cream the second, ruby the destructive one, and gold text the quiet one. */
@@ -3458,9 +3453,6 @@ input { caret-color: var(--accent); }
 
 /* Game */
 .game { min-height: 100vh; min-height: 100dvh; }
-[data-look="daylight"] .finale, [data-look="daylight"] .scoreboard { box-shadow: inset 0 0 0 2px #000; }
-.nav-back.on-band, .nav-icon.on-band { color: var(--band-ink); }
-.crown-ic { color: var(--gold-ring); display: inline-flex; } .crown-ic svg { fill: currentColor; }
 /* Scoreboard */
 .scoreboard { min-height: 100vh; min-height: 100dvh; padding: 24px 32px; display: flex; flex-direction: column; gap: 20px; color: var(--band-ink);
   background: radial-gradient(120% 140% at 30% 0%, color-mix(in srgb, var(--band) 86%, #fff) 0%, var(--band) 45%, var(--band2) 100%); }
@@ -3487,10 +3479,6 @@ input { caret-color: var(--accent); }
 .tab.on img { filter: drop-shadow(0 6px 8px rgba(0,0,0,.4)); transform: translateY(-6px) scale(1.08); }
 .tab:active:not(:disabled) { transform: none; } .tab:active img { transform: translateY(-2px) scale(.94); }
 @media (prefers-reduced-motion: reduce) { .tabbar-in::after { transition: none; } }
-.page-lede { margin: -6px 4px 14px; color: var(--ink2); font-size: 1rem; line-height: 1.45; max-width: 52ch; }
-.empty-state { display: grid; justify-items: center; text-align: center; gap: 8px; padding: 36px 20px; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 var(--hair) var(--line); }
-.empty-state h2 { margin: 4px 0 0; font: 700 1.4rem var(--display); letter-spacing: -.005em; } .empty-state p { margin: 0; color: var(--ink2); max-width: 32ch; line-height: 1.45; }
-.empty-ic { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: var(--gold-soft); color: var(--ink); }
 .row-add { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
 html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .scrim { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); z-index: 30; background: var(--scrim); display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease both; }
@@ -3507,15 +3495,11 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .sheet-head { display: flex; align-items: center; gap: 10px; padding: 18px 12px 6px 22px; position: relative; touch-action: none; }
 .grab { position: absolute; top: 7px; left: 50%; width: 44px; height: 5px; border-radius: 9px; background: rgba(110,74,16,.3); transform: translateX(-50%); }
 .sheet-head h2 { flex: 1; margin: 4px 0 0; font: 800 1.4rem/1.1 var(--display); letter-spacing: -.005em; text-wrap: balance; }
-.sheet-head .icon-btn, .ib-cream { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid transparent; color: var(--paper-ink);
-  background: linear-gradient(180deg, var(--paper-hi), var(--paper-lo)) padding-box, var(--rim) border-box; box-shadow: inset 0 -3px 0 #D9BE86, inset 0 1.5px 0 #fff; transition: transform .12s ease, filter .2s ease; }
-.sheet-head .icon-btn:active, .ib-cream:active { transform: translateY(1px); filter: brightness(.94); }
 .sheet-body { padding: 8px 18px 20px; overflow-y: auto; display: grid; grid-auto-rows: max-content; gap: 12px; align-content: start; overscroll-behavior: contain; }
 .sheet-body > .group-h { margin-bottom: -5px; } .sheet-body > .group-f { margin-top: -5px; }
 .sheet-foot { padding: 12px 22px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(196,148,62,.35); background: rgba(241,221,179,.5); }
 .sheet .group-h { color: #7A5A1E; }
 .sheet .row-ic.soft { color: var(--paper-ink2); background: linear-gradient(180deg, #FFFDF6, #F1DDB3) padding-box, var(--rim-soft) border-box; }
-.sheet .round-btn { color: var(--paper-ink); background: linear-gradient(180deg, var(--paper-hi), var(--paper-lo)) padding-box, var(--rim) border-box; box-shadow: inset 0 -3px 0 #D9BE86, inset 0 1.5px 0 #fff; }
 /* Segmented control: a dark trough, and one paper pill that glides to the choice. On paper the trough is light and the pill is teal. */
 .seg { position: relative; display: flex; padding: 4px; gap: 4px; border-radius: 99px; border: 2px solid transparent;
   background: linear-gradient(180deg, var(--well-hi), var(--well-lo)) padding-box, var(--rim-soft) border-box; box-shadow: inset 0 3px 6px rgba(0,0,0,.35); }
@@ -3551,16 +3535,10 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .deal-chip.on { color: var(--paper-ink); border-color: var(--gilt); background: linear-gradient(180deg, var(--paper-hi), var(--paper-lo)); }
 .sheet .deal-chip { color: #5C4A2A; border-color: rgba(168,111,27,.5); }
 .sheet .deal-chip.on { color: #FFF7E2; border-color: var(--gilt); background: linear-gradient(180deg, var(--teal-face), var(--teal-lo)); }
-.note { background: var(--gold-soft); color: var(--ink); border-radius: 12px; padding: 12px 14px; font-size: .9rem; margin: 0; }
-.code-box { display: grid; text-align: center; padding: 18px; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 var(--hair) var(--line); }
-.code-box small { color: var(--ink3); font-weight: 600; } .code { font: 700 2.4rem var(--num); letter-spacing: .14em; }
-.credits { margin: 0; padding: 0 16px 8px; text-align: center; color: var(--ink3); font-size: .74rem; line-height: 1.4; }
+.note { background: var(--gold-soft); color: var(--ink); border-radius: 12px; padding: 12px 14px; font-size: .9rem; margin: 0; } .code { font: 700 2.4rem var(--num); letter-spacing: .14em; }
 .tip-link { text-align: center; color: var(--ink3); font-size: .9rem; padding: 10px; text-decoration: none; } .tip-link b { color: var(--accent); }
-.rc-melds { display: flex; justify-content: center; margin: 10px 0; } .rc-melds .melds { justify-content: center; font-size: 13px; } .rc-melds .pc { font-size: 11px; }
 .facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; text-align: left; }
 .facts li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: #F4F1EA; font-size: .92rem; } .facts svg { flex: none; margin-top: 1px; color: #6B5A2A; }
-.rnum { width: 30px; height: 30px; border-radius: 50%; background: var(--fill); display: grid; place-items: center; font: 600 .9rem var(--num); }
-.rnum.on { background: var(--accent); color: var(--accent-ink); }
 .values { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .values div { background: var(--surface); box-shadow: 0 0 0 var(--hair) var(--line); border-radius: 12px; padding: 10px 4px; text-align: center; display: grid; gap: 2px; }
 .values span { font-size: .75rem; color: var(--ink3); font-weight: 600; } .values b { font: 600 1.05rem var(--num); }
@@ -3580,33 +3558,19 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 
 /* Coaching: round guide, steps, Q&A, rule hints */
 .pc.joker { color: #7A4BD8; }
-.rpick { display: flex; justify-content: space-between; gap: 6px; }
-.rpick .rnum { width: 40px; height: 40px; font-size: 1rem; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; position: relative; }
 .steps li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 0 0 16px; position: relative; }
 .steps li:not(:last-child)::before { content: ""; position: absolute; left: 14.5px; top: 30px; bottom: 2px; width: 1px; background: var(--line); }
 .step-n { width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font: 700 .9rem var(--num); }
 .steps b { display: block; font-weight: 600; margin-top: 4px; } .steps small { display: block; color: var(--ink2); font-size: .9rem; line-height: 1.4; margin-top: 2px; }
-.qa { border-bottom: var(--hair) solid var(--line); } .qa:last-child { border-bottom: 0; }
-.qa summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 12px 16px; font-weight: 600; cursor: pointer; }
-.qa summary::-webkit-details-marker { display: none; }
-.qa summary svg { flex: none; color: var(--ink3); transition: transform .2s var(--out-e); } .qa[open] summary svg { transform: rotate(90deg); }
-.qa p { margin: 0; padding: 0 16px 14px; color: var(--ink2); line-height: 1.45; }
-.gloss { gap: 4px; } .gloss small { color: var(--ink2); line-height: 1.4; } .gloss-ex { font-size: 11px; margin-top: 6px; }
-.rule-top { display: flex; justify-content: space-between; align-items: center; }
-.rule-meta { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: start; }
-.rule-meta small, .rule-hint { color: var(--ink2); font-size: .86rem; line-height: 1.35; }
 .why { color: var(--accent); font-weight: 600; font-size: .86rem; padding: 0 2px; min-height: 28px; }
 .why-text { grid-column: 1 / -1; margin: 2px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: .88rem; line-height: 1.4; color: var(--ink2); }
 .sheet-lede { margin: 0; color: var(--ink2); }
-.level-pick { display: grid; gap: 10px; }
 .level { display: grid; grid-template-columns: 44px 1fr; gap: 2px 12px; text-align: left; padding: 16px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 var(--hair) var(--line); }
 .level .row-ic { grid-row: span 2; width: 44px; height: 44px; border-radius: 12px; } .level b { font-weight: 600; font-size: 1.05rem; } .level small { color: var(--ink2); line-height: 1.35; }
 .level:active { transform: scale(.98); }
 
 /* Card scanner and hand coach */
-.code-box.idle { cursor: default; }
-@keyframes pulse { 50% { transform: scale(.92); opacity: .7; } }
 .scan-msg { margin: 0; font-size: .86rem; color: var(--ink2); text-align: center; line-height: 1.35; } .scan-msg.err { color: var(--red); }
 .row-input.boxed { background: var(--fill); border-radius: 10px; padding: 0 12px; }
 .coach { display: grid; gap: 12px; margin-top: 10px; padding: 16px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 var(--hair) var(--line); }
@@ -3621,25 +3585,20 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .bar-row { display: grid; grid-template-columns: 110px 1fr 40px; gap: 10px; align-items: center; font-size: .88rem; }
 .bar { height: 10px; border-radius: 5px; background: var(--fill); overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
 .bar-row b { text-align: right; font: 600 .9rem var(--num); }
-.facts-list { margin: 4px 0 0; padding: 10px 0 0 18px; border-top: var(--hair) solid var(--line); display: grid; gap: 6px; color: var(--ink2); font-size: .9rem; line-height: 1.4; } .facts-list:empty { display: none; }
-.facts-list b { color: var(--ink); font-weight: 600; }
 .h2h b { font: 700 1.1rem var(--num); } .h2h b.up { color: var(--out); } .h2h b.down { color: var(--red); }
 
 /* Game world: bright colour fields dotted like a game board, lit inside their shape with a thick lower lip */
-.band, .now-card:not(.again), .finale, .scoreboard, .hero.felt, .av-stage {
+.band, .finale, .scoreboard {
   background-color: var(--band);
   background-image: radial-gradient(circle, rgba(255,255,255,.16) 0 2.6px, transparent 3.1px), radial-gradient(circle, rgba(255,255,255,.08) 0 2.6px, transparent 3.1px), linear-gradient(180deg, color-mix(in srgb, var(--band) 92%, #fff) 0%, var(--band) 40%, var(--band2) 100%);
   background-size: 24px 24px, 24px 24px, auto; background-position: 0 0, 12px 12px, 0 0;
   box-shadow: inset 0 2px 0 rgba(255,255,255,.24), inset 0 -6px 0 color-mix(in srgb, var(--band2) 78%, #000); }
-[data-look="lime"] .band, [data-look="lime"] .finale, [data-look="lime"] .scoreboard, [data-look="lime"] .hero.felt, [data-look="lime"] .av-stage {
+[data-look="lime"] .band, [data-look="lime"] .finale, [data-look="lime"] .scoreboard {
   background-image: radial-gradient(circle, rgba(255,255,255,.22) 0 2.6px, transparent 3.1px), radial-gradient(circle, rgba(255,255,255,.12) 0 2.6px, transparent 3.1px), linear-gradient(180deg, color-mix(in srgb, var(--band) 92%, #fff) 0%, var(--band) 40%, var(--band2) 100%); }
-[data-look="daylight"] .band, [data-look="daylight"] .finale, [data-look="daylight"] .scoreboard, [data-look="daylight"] .hero.felt, [data-look="daylight"] .av-stage { background-image: none; background-color: #fff; box-shadow: inset 0 0 0 2px #000; }
 .deal-pick { display: flex; flex-wrap: wrap; gap: 8px; } .deal-pick .deal-chip { min-height: 44px; font-size: .9rem; padding: 0 16px; }
 .row.tap:disabled { opacity: .5; }
-.champ-peg { position: relative; display: inline-grid; } .champ-peg .crown { position: absolute; top: -22px; left: 50%; transform: translateX(-50%) rotate(-6deg); }
 /* Card backs: the look's colour with white dots and a fat white rim */
 :root { --back: radial-gradient(circle, rgba(255,255,255,.34) 0 1.6px, transparent 2.1px) 0 0 / 8px 8px, linear-gradient(160deg, color-mix(in srgb, var(--band) 88%, #fff), var(--band2)); }
-[data-look="daylight"] { --back: radial-gradient(circle, #000 0 1.6px, transparent 2.1px) 0 0 / 7px 7px, #fff; }
 .pc.back { background: var(--back); box-shadow: inset 0 0 0 .3em #fff, 0 0 0 .5px rgba(20,24,60,.22), 0 3px 8px -3px rgba(10,20,60,.35); }
 /* Surprise me and roll for dealer */
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -3704,7 +3663,6 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
   -webkit-mask: url(art/suit-tile.webp) 0 0 / 190px 72px repeat; mask: url(art/suit-tile.webp) 0 0 / 190px 72px repeat; }
 .blk b { display: block; font: 800 1.2rem/1.1 var(--display); overflow-wrap: anywhere; }
 .blk small { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: rgba(255,247,226,.9); font-size: .86rem; line-height: 1.3; }
-.blk .live-tag { align-items: flex-start; } .blk .live-tag::before { content: ""; width: 7px; height: 7px; margin-top: .42em; border-radius: 50%; background: #7CF5C8; flex: none; }
 .blk .avs .peg { box-shadow: 0 0 0 2px rgba(255,244,214,.9); }
 .blk.teal { --b1: var(--teal-hi); --b2: var(--teal); --b3: var(--teal-lo); }
 .blk.sap { --b1: #3C83CC; --b2: #215C9E; --b3: #163F72; }
@@ -3718,19 +3676,13 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 @media (hover: hover) and (pointer: fine) { .blk.add:hover .plus { rotate: 90deg; } }
 
 /* Players: names edit in place, the picture opens the dressing room */
-.pe-list .row.edit { min-height: 66px; gap: 10px; padding: 8px 10px 8px 12px; }
-.pe-av { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; }
 .pe-badge { position: absolute; right: -5px; bottom: -4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #FFF8E6; color: #fff;
   background: linear-gradient(180deg, var(--teal-face), var(--teal-lo)); box-shadow: 0 2px 4px rgba(0,0,0,.25); transition: rotate .4s var(--spring); }
-.pe-av:active .pe-badge { rotate: -14deg; }
-@media (hover: hover) and (pointer: fine) { .pe-av:hover .pe-badge { rotate: -14deg; } }
-.pe-av:focus-visible { outline: 3px solid var(--gold-deep); outline-offset: 3px; }
 .pe-in { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border-radius: 12px; border: 2px solid transparent; outline: none; font: 700 1.1rem/1 var(--display); color: var(--ink);
   background: linear-gradient(90deg, rgba(168,111,27,.5) 50%, transparent 0) 10px calc(100% - 7px) / 6px 2px repeat-x; background-clip: padding-box; }
 .pe-in::placeholder { color: #7D6C4E; font-weight: 600; }
 .pe-in:focus { background: linear-gradient(180deg, #FFFDF6, #FBF2DC) padding-box, var(--rim) border-box; }
 .pe-plus { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 2px dashed rgba(168,111,27,.6); color: var(--gold-deep); }
-.ib-cream.danger { color: var(--red); }
 /* Quiet pill: a small action beside content on paper */
 .qp { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1.5px solid rgba(168,111,27,.55); background: rgba(255,255,255,.5);
   font: 700 .86rem/1 var(--label); letter-spacing: .1em; text-transform: uppercase; color: #6E4A10; white-space: nowrap; }
@@ -3793,93 +3745,37 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
   .brand { grid-template-columns: 1fr 1fr; align-items: center; column-gap: 24px; padding: 4px 0 30px; }
   .brand-mark { grid-column: 1; grid-row: 1; align-self: end; } .brand-sub { grid-column: 1; grid-row: 2; } .brand-cta { grid-column: 1; grid-row: 3; align-self: start; }
   .brand::before { left: 75%; }
-  .brand-mark img { width: 330px; } .brand-fan { grid-column: 2; grid-row: 1 / span 3; width: min(400px, 100%); margin: 0; }
-  .home .content > .large-title, .tablepage .content > .large-title { grid-column: 1 / -1; }
-  .home .nav-row, .tablepage .nav-row { max-width: 1040px; }
-  .hero.felt { padding: 26px 28px 22px; } .hero.felt .large-title { font-size: 3rem; } .hero .fan { height: 130px; width: 150px; } .hero .fan > span { font-size: 17px; }
+  .brand-mark img { width: 330px; } .brand-fan { grid-column: 2; grid-row: 1 / span 3; width: min(400px, 100%); margin: 0; } .hero .fan { height: 130px; width: 150px; } .hero .fan > span { font-size: 17px; }
 }
 
 #root { position: relative; z-index: 1; }
-.band, .hero.felt, .finale, .scoreboard { position: relative; isolation: isolate; overflow: hidden; }
+.band, .finale, .scoreboard { position: relative; isolation: isolate; overflow: hidden; }
 /* Crowns for 1st, 2nd and 3rd: gold, silver and bronze */
-.crown-b { display: inline-block; flex: none; line-height: 0; } .crown-b svg { width: 100%; height: 100%; display: block; overflow: visible; }
 /* Avatars: a face from our own deck in a cream medallion ringed in the player's colour, a photo, or initials on their colour */
 .peg.photo { background: var(--peg) center / cover no-repeat; }
 .peg.card { position: relative; overflow: hidden; background: radial-gradient(circle at 50% 30%, #FFFDF6, #F3E3BF); border: max(2px, .09em) solid var(--peg); }
 .peg.card img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .peg.card.ace img { width: 62%; height: 62%; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(70,40,0,.25)); }
-.av-sheet .sheet-body { gap: 14px; flex: 1; }
-.sheet.av-sheet { height: min(860px, calc(var(--vv-h, 100dvh) - 20px)); }
-.av-head { position: sticky; top: -8px; z-index: 2; display: grid; gap: 12px; margin: -8px -16px 0; padding: 8px 16px 10px; background: var(--bg); }
-.av-stage { position: relative; display: grid; place-items: center; min-height: 208px; border-radius: 22px; }
-.av-stage .peg.ring { box-shadow: 0 0 0 4px #fff, 0 6px 16px -2px rgba(10,20,60,.35); }
-.av-note { margin: 0 4px; font-size: .84rem; color: var(--ink2); text-align: center; }
 /* The dressing room: the picked card on a stage in the player's own colour */
-.av-stage.dress { min-height: 252px; place-items: center; overflow: hidden; background-color: var(--peg);
-  background-image: radial-gradient(circle, rgba(255,255,255,.22) 0 2.6px, transparent 3.1px), radial-gradient(circle, rgba(255,255,255,.12) 0 2.6px, transparent 3.1px), linear-gradient(180deg, color-mix(in srgb, var(--peg) 78%, #fff) 0%, var(--peg) 55%, color-mix(in srgb, var(--peg) 84%, #000) 100%);
-  background-size: 22px 22px, 22px 22px, auto; background-position: 0 0, 11px 11px, 0 0; box-shadow: inset 0 2px 0 rgba(255,255,255,.25), inset 0 -6px 0 color-mix(in srgb, var(--peg) 70%, #000); }
-.av-figure { position: relative; display: block; width: 112px; margin: 6px 0; rotate: -5deg; filter: drop-shadow(0 12px 14px rgba(10,20,60,.32)); animation: avHop .55s var(--spring) both; }
-.av-figure .dcard { width: 100%; }
-@keyframes avHop { 0% { transform: translateY(16px) scale(.9); opacity: 0; } 60% { transform: translateY(-8px) scale(1.03); opacity: 1; } 100% { transform: none; } }
-.av-peek { position: absolute; top: 12px; left: 12px; }
-.av-peek .peg { box-shadow: 0 0 0 3px #fff, 0 4px 10px -2px rgba(10,20,60,.3); }
-.av-rail { position: absolute; top: 12px; right: 12px; display: grid; gap: 8px; }
-.av-rail button { width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; align-content: center; gap: 2px; background: var(--surface); color: var(--accent); font-size: .68rem; font-weight: 700;
-  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--line) 80%, transparent); transition: transform .2s var(--spring); }
-.av-rail button:active { transform: translateY(2px); }
-.av-rail button:disabled { opacity: 1; color: var(--ink3); }
-.av-grid.cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.av-card { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 0; background: none; color: var(--ink2); transition: transform .25s var(--spring); }
-.av-card img { width: 100%; aspect-ratio: 1; border-radius: 18px; object-fit: cover; display: block; pointer-events: none;
-  background: color-mix(in srgb, var(--peg) 16%, var(--surface)); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--peg) 26%, var(--line)); transition: box-shadow .15s; }
-.av-card.ace img { object-fit: contain; padding: 20%; }
-.av-card.on img { outline: 3px solid var(--accent); outline-offset: 2px; }
-.av-card.on { color: var(--ink); transform: translateY(-2px); }
-.av-nm { font-size: .78rem; font-weight: 600; line-height: 1.15; text-align: center; text-wrap: balance; }
-.av-card:active { transform: scale(.96); }
 button.seat-av { padding: 0; border-radius: 50%; }
-.av-note.err { color: var(--red); }
-.av-pop { display: grid; animation: pop .35s var(--spring) both; }
-.av-cats { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; scroll-padding-inline: 16px; scroll-snap-type: x proximity; } .av-cats::-webkit-scrollbar { display: none; }
-.av-cat { flex: none; scroll-snap-align: start; min-height: 40px; padding: 0 14px; border-radius: 99px; font-weight: 600; font-size: .9rem; color: var(--ink2); background: var(--fill); }
-.av-cat.on { background: var(--ink); color: var(--bg); }
-.av-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; animation: fade .2s ease both; }
-.av-tile .peg { width: 80% !important; height: 80% !important; }
-.av-grid.dense { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.av-tile { aspect-ratio: 1; border-radius: 18px; display: grid; place-items: center; background: var(--surface); box-shadow: inset 0 0 0 var(--hair) var(--line); transition: transform .25s var(--spring), box-shadow .15s; }
-.av-tile.on { box-shadow: inset 0 0 0 2.5px var(--accent); }
-.av-tile:disabled { opacity: .3; }
-.av-dot { width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
 .av-crop { position: relative; border-radius: 50%; overflow: hidden; background: var(--peg); touch-action: none; cursor: grab; box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--gold-ring); }
 .av-crop img { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; }
-.av-zoom { display: flex; align-items: center; gap: 12px; color: var(--ink2); font-size: .9rem; } .av-zoom input { flex: 1; accent-color: var(--accent); min-height: 44px; }
-.av-photo-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 /* Rules on tablets: the rounds sit in a list beside the guide */
-.rname { display: none; }
 @media (min-width: 900px) {
   .sheet.rules { max-width: 880px; }
-  .rounds-pane { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: start; }
-  .rounds-pane .rpick { flex-direction: column; justify-content: flex-start; position: sticky; top: 0; }
-  .rounds-pane .rpick .rnum { width: auto; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 12px; text-align: left; font-size: .95rem; }
-  .rounds-pane .rname { display: inline; font-weight: 500; }
 }
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(100%); } }
 @keyframes down { to { transform: translateY(100%); } }
 @keyframes rise { from { transform: translateY(10px); opacity: 0; } }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
-@keyframes blink { 50% { opacity: .35; } }
 @keyframes toastIn { from { transform: translate(-50%, -20px); opacity: 0; } }
-@keyframes fanIn { from { transform: rotate(0) translateY(30px); opacity: 0; } }
-@keyframes deal2 { from { transform: translateY(60px) rotate(-6deg) scale(.9); opacity: 0; } }
-@keyframes dealOut { to { transform: translateY(-24px) rotate(3deg); opacity: 0; } }
 /* ── At the table (kit: docs/ui-kit.html#table): a navbar on the water, seven round cards, the contract on paper, seats in a panel ── */
 .tnav { display: flex; align-items: center; gap: 10px; max-width: 1080px; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
 .table-body { display: grid; gap: 18px; max-width: 520px; margin: 0 auto; padding: 2px max(16px, env(safe-area-inset-right)) calc(132px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .t-lead, .t-play { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .game.wide .table-body { max-width: 1080px; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 40px; align-items: start; padding-top: 8px; }
 .game.wide .t-lead { position: sticky; top: 12px; }
-.rstrip { display: flex; justify-content: space-between; gap: 6px; padding: 14px 2px 24px; }
 .rs { position: relative; flex: 0 1 44px; display: grid; place-items: center; height: 58px; padding: 0; border-radius: 8px; border: 1.5px solid #D9B166; color: var(--spade); font: 800 1.2rem/1 var(--display);
   background: linear-gradient(180deg, #FFFDF6, #F3E5C4); box-shadow: 0 4px 6px -3px rgba(0,0,0,.45); transition: transform .38s var(--spring), translate .3s var(--out-e); }
 .rs::before { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -12px; }
@@ -3894,24 +3790,18 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .contract { position: relative; display: grid; justify-items: center; gap: 8px; width: 100%; padding: 14px 14px 16px; border-radius: 18px; border: 2.5px solid transparent; text-align: center; color: var(--paper-ink);
   background: radial-gradient(120% 90% at 50% 0%, var(--paper-hi), var(--paper) 62%, var(--paper-lo)) padding-box, var(--rim) border-box; box-shadow: var(--lift); transition: transform .2s var(--spring); }
 .contract:active { transform: scale(.985); }
-.c-guide { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 2px solid transparent;
-  background: linear-gradient(180deg, var(--paper-hi), var(--paper-lo)) padding-box, var(--rim) border-box; box-shadow: inset 0 -3px 0 #D9BE86, inset 0 1.5px 0 #fff; transition: rotate .45s var(--spring); }
-.c-guide img { width: 26px; height: 26px; object-fit: contain; }
-@media (hover: hover) and (pointer: fine) { .contract:hover .c-guide { rotate: -12deg; } }
-.c-cap { padding: 4px 42px 0; font: 800 .74rem/1.25 var(--label); letter-spacing: .16em; text-transform: uppercase; color: #74500F; text-wrap: balance; }
-.c-name { display: block; padding: 0 42px; font: 800 1.6rem/1.05 var(--display); letter-spacing: -.015em; text-wrap: balance; animation: rise .45s var(--out-e) both; }
-.contract .melds, .cf-face .melds { justify-content: center; gap: 12px; }
+.contract .melds { justify-content: center; gap: 12px; }
 /* The kit's small cards, used by the contract and the round card; Rules and Learn keep their own. */
-.contract .pc, .cf-face .pc { display: inline-grid; place-items: center; width: 3em; height: 4.2em; font-size: 10px; border-radius: .5em; color: var(--spade);
+.contract .pc { display: inline-grid; place-items: center; width: 3em; height: 4.2em; font-size: 10px; border-radius: .5em; color: var(--spade);
   background: linear-gradient(180deg, #FFFFFF, #F7ECD2); box-shadow: 0 0 0 1px var(--paper-line), 0 2px 3px rgba(0,0,0,.22); }
-.contract .pc + .pc, .cf-face .pc + .pc { margin-left: -.8em; }
-.contract .meld .pc, .cf-face .meld .pc { transform: none; }
-.contract .pc.red, .cf-face .pc.red { color: var(--heart); }
-.contract .pc.s-c, .cf-face .pc.s-c { color: var(--club); }
-.contract .pc-corner, .cf-face .pc-corner { position: static; display: grid; justify-items: center; gap: .15em; }
-.contract .pc-corner b, .cf-face .pc-corner b { font: 800 1.36em/1 var(--display); letter-spacing: -.02em; }
-.contract .pc-corner i, .cf-face .pc-corner i { font-size: 1.28em; line-height: 1; }
-.contract .pc-pip, .cf-face .pc-pip { display: none; }
+.contract .pc + .pc { margin-left: -.8em; }
+.contract .meld .pc { transform: none; }
+.contract .pc.red { color: var(--heart); }
+.contract .pc.s-c { color: var(--club); }
+.contract .pc-corner { position: static; display: grid; justify-items: center; gap: .15em; }
+.contract .pc-corner b { font: 800 1.36em/1 var(--display); letter-spacing: -.02em; }
+.contract .pc-corner i { font-size: 1.28em; line-height: 1; }
+.contract .pc-pip { display: none; }
 .seats-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 4px -6px; font: 700 .8rem/1.2 var(--label); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
 .seats-edit { flex: none; min-height: 44px; margin: -10px -8px; padding: 0 10px; color: var(--hl); font: 700 .8rem/1 var(--label); letter-spacing: .1em; text-transform: uppercase;
   text-decoration: underline; text-decoration-color: var(--gline2); text-underline-offset: 4px; }
@@ -3955,9 +3845,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .buy-undo i { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: var(--paper-ink); border: 1.5px solid var(--gilt);
   background: linear-gradient(180deg, var(--paper-hi), var(--paper-lo)); box-shadow: 0 2px 4px rgba(0,0,0,.35); animation: pop .3s var(--spring) both; transition: transform .12s ease; }
 .buy-undo:active i { transform: scale(.88); }
-.flycard { position: absolute; z-index: 3; width: 26px; height: 36px; border-radius: 4px; border: 1.5px solid #D9B166; background: url(art/card-back.webp) center / 100% 100%; pointer-events: none;
-  animation: k3fly .7s cubic-bezier(.5,0,.3,1) both; }
-@keyframes k3fly { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(-200deg) scale(.5); opacity: 0; } }
 /* Player cards: the finished round, to check before moving on */
 .pcards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .pcard { position: relative; overflow: clip; display: grid; justify-items: center; gap: 4px; padding: 16px 10px 12px; border-radius: 20px; border: 2.5px solid transparent; text-align: center; color: var(--paper-ink);
@@ -3966,7 +3853,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .pcard > b { max-width: 100%; font: 700 1.05rem/1.1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard .this { font: 800 2.3rem/1 var(--num); font-variant-numeric: tabular-nums; }
 .pcard .sum { font: 700 .82rem/1 var(--label); letter-spacing: .1em; text-transform: uppercase; color: #7A5A1E; }
-.pcard .ib-cream.edit { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; }
 .pcard.out { background: radial-gradient(120% 90% at 50% 0%, #FFF8DD, #FBE8B4 62%, #F3D58C) padding-box, var(--rim) border-box; }
 .pcard.out .this { font-family: var(--display); font-weight: 900; font-size: 2rem; line-height: 1.15; color: #8B5A12; }
 .pc-badge { position: absolute; top: 8px; left: 8px; width: 36px; height: 36px; object-fit: contain; rotate: -8deg; animation: k3stamp .5s calc(var(--i) * 70ms + .5s) var(--spring) both; }
@@ -3983,7 +3869,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .sparks.sm i { --d: -30px; --sd: 0s; width: 8px; height: 8px; }
 @keyframes k3spark { from { transform: rotate(var(--a)) translateY(0) rotate(45deg) scale(.4); opacity: 1; } to { transform: rotate(var(--a)) translateY(var(--d)) rotate(45deg) scale(.2); opacity: 0; } }
 /* Award race: illustrated awards up for grabs */
-.arace { display: grid; gap: 10px; }
 .race-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 4px; font: 700 .8rem/1.2 var(--label); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
 .race-h small { font: 600 .8rem/1.2 var(--font); letter-spacing: 0; text-transform: none; color: var(--ink3); }
 .race-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
@@ -4006,8 +3891,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .race.big .lane-name { font-size: clamp(1.2rem, 2.2vw, 2rem); color: var(--band-ink); } .race.big .lane-total { font-size: clamp(1.6rem, 3.4vw, 3rem); color: var(--band-ink); }
 .race.big .lane-track { height: 16px; }
 /* Round grid on wide screens */
-.grid-wrap { overflow-x: auto; padding: 4px 8px; border-radius: 18px; border: 2px solid transparent; color: var(--paper-ink);
-  background: linear-gradient(180deg, var(--paper-hi), var(--paper)) padding-box, var(--rim-soft) border-box; }
 .sgrid { width: 100%; border-collapse: collapse; font: 700 .92rem/1 var(--num); font-variant-numeric: tabular-nums; }
 .sgrid th { padding: 12px 3px 8px; font: 700 .72rem/1 var(--label); letter-spacing: .12em; text-transform: uppercase; color: #7A5A1E; } .sgrid th.cur { color: var(--teal); }
 .sgrid td { padding: 10px 3px; text-align: center; border-top: 1px solid rgba(196,148,62,.3); color: var(--paper-ink2); }
@@ -4033,8 +3916,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .who.done em { color: var(--club); }
 .who[aria-selected="true"] { background: linear-gradient(180deg, #FFFFFF, #FFF6DF) padding-box, var(--rim) border-box; box-shadow: 0 6px 12px -8px rgba(110,74,16,.7); }
 .who:not([aria-selected="true"]):not(.done) .peg { opacity: .6; }
-.who em.landed { animation: k3landed .45s var(--spring); }
-@keyframes k3landed { from { scale: 1.7; color: var(--club); } }
 @media (hover: hover) and (pointer: fine) { .who:not([aria-selected="true"]):hover .peg { translate: 0 -3px; } }
 .plaque { position: relative; display: grid; justify-items: center; gap: 2px; padding: 14px 12px 12px; border-radius: 18px; border: 2px solid rgba(196,148,62,.55); background: rgba(255,255,255,.55); text-align: center; }
 .plaque b { display: block; font: 800 4rem/1 var(--num); font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -4045,14 +3926,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .plaque.out { border-color: var(--gilt); background: radial-gradient(circle at 50% 30%, #FFF8DD, rgba(255,236,170,.6)); }
 .plaque.out b { font-family: var(--display); font-weight: 900; color: #A86F1B; }
 .plaque .stamp { position: absolute; top: 10px; right: 12px; width: 46px; height: 46px; object-fit: contain; rotate: 10deg; animation: k3stamp .5s var(--spring) both; }
-.pad-clear { min-height: 36px; margin-top: 2px; padding: 0 10px; color: var(--accent); font: 700 .9rem/1 var(--display);
-  text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 4px; }
-.numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.nk { min-height: 58px; display: grid; place-items: center; border-radius: 16px; border: 2px solid transparent; font: 700 1.7rem/1 var(--num); color: var(--ink);
-  background: linear-gradient(180deg, #FFFFFF, #FBF2DC 60%, #F1E1BC) padding-box, var(--rim-soft) border-box; box-shadow: inset 0 -4px 0 #DCC291, inset 0 2px 0 #fff; transition: transform .08s ease, box-shadow .08s ease; }
-.nk:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 #DCC291, inset 0 3px 6px rgba(110,74,16,.18); }
-.nk.fn { color: #FFF7E2; background: linear-gradient(180deg, var(--teal-hi), var(--teal-lo)) padding-box, var(--rim) border-box; box-shadow: inset 0 -4px 0 var(--teal-deep); }
-.nk.fn:active { box-shadow: inset 0 -1px 0 var(--teal-deep), inset 0 3px 6px rgba(0,0,0,.25); }
 .tapped { --ov: 10px; display: flex; align-items: center; justify-content: center; min-height: 78px; padding: 8px; border-radius: 16px; border: 1.5px dashed rgba(168,111,27,.45); overflow: hidden; }
 .tapped.busy { opacity: .45; }
 .tapped .none { max-width: 30ch; text-align: center; font: 600 .92rem/1.3 var(--font); color: var(--ink2); text-wrap: balance; }
@@ -4113,8 +3986,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .sc-receipt small { color: var(--ink2); font-size: .86rem; line-height: 1.35; text-wrap: pretty; }
 .foot-col { display: grid; gap: 14px; padding: 0 4px; }
 .btn.out-btn.on { color: #4A3206; background: linear-gradient(180deg, #FFE9A8, #F2C861 55%, #E0A93E) padding-box, var(--rim) border-box; box-shadow: inset 0 -5px 0 #B98228, inset 0 2px 0 rgba(255,255,255,.6); }
-.btn.out-btn.likely { animation: k3nudgeY 1.6s var(--out-e) 2; }
-@keyframes k3nudgeY { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-3px); } 80% { transform: none; } }
 
 /* ── Between rounds (kit #between): the contract dealt face down, turned over, with a gold line that runs down ── */
 .intro { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
@@ -4125,39 +3996,13 @@ button.seat-av { padding: 0; border-radius: 50%; }
   background: linear-gradient(180deg, var(--panel-hi), var(--panel-lo)) padding-box, var(--rim) border-box; animation: k3drop .6s var(--spring) both; }
 .won-pill img { width: 30px; height: 30px; object-fit: contain; }
 @keyframes k3drop { from { transform: translateY(-18px) scale(.96); opacity: 0; } }
-.cflip { --w: min(272px, 74vw, calc((100dvh - 250px) / 1.485)); flex: none; width: var(--w); height: calc(var(--w) * 1.485); perspective: 1200px; container-type: inline-size; }
-.cflip-in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: k3flip 1s .15s var(--spring) both; }
-.intro.out .cflip-in { animation: dealOut .26s ease-in both; }
-.cf-face, .cf-back { position: absolute; inset: 0; border-radius: 6.6cqw; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.cf-back { transform: rotateY(180deg); background: url(art/card-back.webp) center / 100% 100%; border: 3px solid #D9B166; }
-.cf-face { display: grid; justify-items: center; align-content: center; gap: 3.3cqw; padding: 11cqw 12.5cqw 15cqw; text-align: center; color: var(--paper-ink);
-  background: radial-gradient(110% 80% at 50% 20%, #FFFFFF, #FBF2DC 60%, #F1E1BC); border: 3px solid #D9B166; box-shadow: 0 26px 40px -18px rgba(0,0,0,.65); }
-.cf-face::before { content: ""; position: absolute; inset: 3cqw; border-radius: 4.4cqw; border: 1.5px solid rgba(196,148,62,.6); pointer-events: none; }
-.cf-face.s-heart, .cf-face.s-diamond { --suit: var(--heart); } .cf-face.s-spade { --suit: var(--spade); } .cf-face.s-club { --suit: var(--club); }
-.cf-face .idx { position: absolute; top: 5.2cqw; left: 5.5cqw; display: grid; justify-items: center; color: var(--suit); }
-.cf-face .idx b { font: 800 10cqw/1 var(--display); } .cf-face .idx i { font-style: normal; font-size: 6.8cqw; line-height: 1; }
-.cf-face .idx.bot { top: auto; left: auto; bottom: 5.2cqw; right: 5.5cqw; transform: rotate(180deg); }
-.cf-face .cap { font: 800 4.35cqw/1 var(--label); letter-spacing: .16em; text-transform: uppercase; color: #74500F; }
-.cf-face .suit { width: 28.7cqw; height: 28.7cqw; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); }
-.cf-face h2 { margin: 0; font: 900 11.8cqw/1 var(--display); letter-spacing: -.02em; text-wrap: balance; }
-.cf-face .deal { font: 700 5.6cqw/1.2 var(--display); color: var(--paper-ink2); }
-.cf-face .melds { gap: 3cqw; } .cf-face .pc { font-size: 3.3cqw; }
-.cf-face .tip { display: block; max-width: 24ch; margin: 0; font-size: 5cqw; line-height: 1.35; font-style: italic; color: var(--paper-ink2); text-wrap: balance; }
-.cf-face .timer { position: absolute; left: 22cqw; right: 22cqw; bottom: 7cqw; height: 3px; border-radius: 3px; background: rgba(196,148,62,.3); overflow: hidden; }
-.cf-face .timer::after { content: ""; position: absolute; inset: 0; background: var(--gilt); transform-origin: left; animation: k3timer 4.6s 1.1s linear both; }
-@keyframes k3flip { from { transform: rotateY(180deg) scale(.86); } }
-@keyframes k3timer { to { transform: scaleX(0); } }
-.intro-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 26px; }
-@media (prefers-reduced-motion: reduce) { .sc-view.busy::after { animation: none; left: 0; width: 100%; background: rgba(255,250,230,.2); } .sc-view.busy .sc-corners i { animation: none; } .flycard, .sparks { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sc-view.busy::after { animation: none; left: 0; width: 100%; background: rgba(255,250,230,.2); } .sc-view.busy .sc-corners i { animation: none; } .sparks { display: none; } }
 /* ── Looks: Game night, Lime and Cherry are the same materials in their own colours. Gold and paper stay; the water, enamel, gem and panels change. ── */
 :root[data-look="table"] { --teal-hi: #4E7DF4; --teal-face: #3365E6; --teal: #2A57D6; --teal-lo: #1E42AE; --teal-deep: #142D7E; --sap-hi: #9A6BF0; --sap: #7444D6; --sap-lo: #5129A6; --sap-deep: #36176F; --gem-1: #FFF8D2; --gem-2: #FFD54F; --gem-3: #D99A00; --well-hi: #233163; --well-lo: #18224A; --well2-hi: #313F72; --well2-lo: #222D58; --dis-hi: #6370A0; --dis-lo: #4C5886; --panel-hi: #2D52C8; --panel-lo: #1A3290; --tab-hi: #2A4DBE; --tab-lo: #172C82; --panel-ink2: #DCE6FF; --now-1: #4775EE; --now-2: #2A54CF; --now-3: #1A3592; --again-1: #24408F; --again-2: #182D6C; --glow: 255,214,90; --glow2: 120,150,255; --veil: rgba(12,22,72,.9); --scrim: rgba(8,14,46,.55); }
-:root[data-look="table"][data-scheme="light"] { --gline: rgba(20,36,92,.13); --gline2: rgba(20,36,92,.3); --glass: rgba(255,255,255,.55); --track: rgba(20,36,92,.09); --g4: #F7F9FF; --g45: #E8EEFF; --g5: #D9E3FC; --orb1: 255,255,255; --orb2: 255,200,61; --tile: rgba(42,91,234,.06); --halo1: 255,255,255; --halo2: 255,214,90; --hl: #8A5800; --glass-ink: #5A6390; }
 :root[data-look="table"][data-scheme="dark"] { --g4: #23388C; --g45: #1A2B74; --g5: #111D56; --orb1: 120,160,255; --orb2: 255,214,90; --tile: rgba(205,220,255,.09); --halo1: 120,160,255; --halo2: 70,100,220; --hl: #FFE08A; --gline: rgba(255,240,200,.16); --gline2: rgba(255,240,200,.4); --glass: rgba(220,230,255,.1); --glass-ink: rgba(241,244,255,.72); --track: rgba(0,0,0,.3); }
 :root[data-look="lime"] { --teal-hi: #62B43C; --teal-face: #45992A; --teal: #3B8C24; --teal-lo: #2A6C18; --teal-deep: #1B4C0E; --gem-1: #E6EEFF; --gem-2: #8FB0FF; --gem-3: #2A5BEA; --well-hi: #233D20; --well-lo: #172B15; --well2-hi: #304C2C; --well2-lo: #22381F; --dis-hi: #66805C; --dis-lo: #4F6646; --panel-hi: #3C8A25; --panel-lo: #22591A; --tab-hi: #377F22; --tab-lo: #1F5016; --panel-ink2: #E2F5D4; --now-1: #5AAA38; --now-2: #3A8524; --now-3: #245A16; --again-1: #2A5A1E; --again-2: #1D4315; --glow: 190,240,120; --glow2: 90,170,60; --veil: rgba(14,40,12,.9); --scrim: rgba(10,28,8,.55); }
-:root[data-look="lime"][data-scheme="light"] { --gline: rgba(24,52,18,.13); --gline2: rgba(24,52,18,.3); --glass: rgba(255,255,255,.55); --track: rgba(24,52,18,.09); --g4: #F8FDF2; --g45: #EAF6DD; --g5: #DCEDCB; --orb1: 255,255,255; --orb2: 255,220,90; --tile: rgba(62,140,36,.07); --halo1: 255,255,255; --halo2: 190,240,120; --hl: #7A4E00; --glass-ink: #566B4E; }
 :root[data-look="lime"][data-scheme="dark"] { --g4: #3A6618; --g45: #2C5212; --g5: #1C380C; --orb1: 170,235,120; --orb2: 255,220,110; --tile: rgba(220,255,200,.08); --halo1: 170,235,120; --halo2: 80,160,50; --hl: #FFE08A; --gline: rgba(255,240,200,.16); --gline2: rgba(255,240,200,.4); --glass: rgba(220,255,210,.1); --glass-ink: rgba(240,248,234,.72); --track: rgba(0,0,0,.3); }
 :root[data-look="parlour"] { --teal-hi: #E2486C; --teal-face: #CC2C51; --teal: #BE2448; --teal-lo: #961539; --teal-deep: #690B27; --gem-1: #FFF8D2; --gem-2: #FFD54F; --gem-3: #D99A00; --well-hi: #4A1B2C; --well-lo: #34111F; --well2-hi: #5A2638; --well2-lo: #421929; --dis-hi: #8E5C68; --dis-lo: #724752; --panel-hi: #C42A4E; --panel-lo: #82102F; --tab-hi: #B82548; --tab-lo: #7A0E2C; --panel-ink2: #FFE1E7; --now-1: #DA3E62; --now-2: #B42246; --now-3: #7E0E2E; --again-1: #7A1631; --again-2: #5A0D23; --glow: 255,214,90; --glow2: 255,120,150; --veil: rgba(60,8,22,.9); --scrim: rgba(40,6,16,.55); }
-:root[data-look="parlour"][data-scheme="light"] { --gline: rgba(80,14,28,.13); --gline2: rgba(80,14,28,.3); --glass: rgba(255,255,255,.55); --track: rgba(80,14,28,.09); --g4: #FFF8F9; --g45: #FFEBEE; --g5: #FBDCE1; --orb1: 255,255,255; --orb2: 255,200,61; --tile: rgba(212,36,69,.06); --halo1: 255,255,255; --halo2: 255,214,90; --hl: #8A5000; --glass-ink: #78545B; }
 :root[data-look="parlour"][data-scheme="dark"] { --g4: #8A2244; --g45: #6C1835; --g5: #470D22; --orb1: 255,140,165; --orb2: 255,214,90; --tile: rgba(255,220,228,.08); --halo1: 255,140,165; --halo2: 200,40,80; --hl: #FFE08A; --gline: rgba(255,240,200,.16); --gline2: rgba(255,240,200,.4); --glass: rgba(255,225,232,.1); --glass-ink: rgba(255,240,242,.72); --track: rgba(0,0,0,.3); }
 /* ── Results: the finale stage, full-bleed under the nav. Deep enamel in every look and both modes, like the
    Playing now card, so the fireworks always have a night sky. ─────────────────────────────────────────────── */
@@ -4165,7 +4010,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
   margin-top: calc(-60px - env(safe-area-inset-top)); padding: calc(70px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 20px max(16px, env(safe-area-inset-left));
   background: radial-gradient(70% 42% at 50% 24%, rgba(var(--glow), .26), rgba(var(--glow2), 0) 72%), linear-gradient(180deg, var(--now-2), var(--now-3) 84%);
   border-bottom: 2px solid var(--gilt); }
-.recap .nav:not(.collapsed) .nav-back { color: #FFE7A3; }
 .fin-rays { position: absolute; z-index: -1; top: calc(122px + env(safe-area-inset-top)); left: 50%; width: 760px; height: 760px; margin: -380px 0 0 -380px; fill: #FFE9A6; opacity: .2;
   -webkit-mask: radial-gradient(closest-side, #000 10%, transparent 75%); mask: radial-gradient(closest-side, #000 10%, transparent 75%); animation: orbit 80s linear infinite; }
 .fin-fw { position: absolute; z-index: -1; left: 0; top: 0; width: 100%; height: 64%; pointer-events: none; }
@@ -4180,20 +4024,8 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .fin-lede { display: grid; gap: 4px; margin: 4px 0 2px; color: rgba(255,247,226,.88); font-size: 1rem; }
 .fin-lede small { color: rgba(255,247,226,.64); font-size: .84rem; }
 .fin-podium { display: flex; align-items: flex-end; justify-content: center; gap: 8px; width: 100%; max-width: 420px; padding-top: 34px; }
-.fpod { position: relative; flex: 1; min-width: 0; display: grid; justify-items: center; gap: 4px; }
-.fpod b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 1.05rem/1.15 var(--display); }
-.fpod-pts { font: 700 1rem/1 var(--num); color: #FFE7A3; }
-.fpod-crown { position: absolute; z-index: 1; top: -40px; width: 56px; filter: drop-shadow(0 6px 8px rgba(0,0,0,.4)); animation: finCrown .8s 1.5s var(--spring) both; }
-.fpod-av { display: grid; animation: finRise .6s var(--spring) both; animation-delay: calc(.6s + var(--d) * .2s); }
 .fin .peg { box-shadow: 0 0 0 3px #FFF7E2, 0 6px 12px -2px rgba(0,0,0,.4); }
 .fin .peg.ring { box-shadow: 0 0 0 3px #FFF7E2, 0 0 0 6px var(--gold-ring), 0 8px 16px 2px rgba(0,0,0,.35); }
-.fpod-plinth { width: 100%; display: grid; justify-items: center; align-content: start; padding-top: 12px; border-radius: 14px 14px 0 0; border: 3px solid transparent; border-bottom: 0; transform-origin: bottom;
-  background: linear-gradient(180deg, var(--teal-hi) 0%, var(--teal) 30%, var(--teal-lo) 100%) padding-box, var(--rim) border-box; box-shadow: inset 0 8px 0 rgba(255,255,255,.14);
-  animation: finGrow .7s var(--spring) both; animation-delay: calc(var(--d) * .2s); }
-.fpod-plinth img { width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 4px 4px rgba(0,0,0,.35)); }
-.fpod.p1 .fpod-plinth { height: 132px; background: linear-gradient(180deg, color-mix(in srgb, var(--teal-hi) 64%, #fff) 0%, var(--teal-hi) 30%, var(--teal-lo) 100%) padding-box, var(--rim) border-box; }
-.fpod.p2 .fpod-plinth { height: 100px; } .fpod.p3 .fpod-plinth { height: 76px; }
-.fpod.p1 .fpod-plinth img { width: 56px; height: 56px; }
 .fin-base { width: calc(100% + 24px); max-width: 444px; height: 16px; margin-top: -10px; border-radius: 6px; border: 2.5px solid transparent;
   background: linear-gradient(180deg, var(--teal-lo), var(--teal-deep)) padding-box, var(--rim) border-box; }
 .fin-replay { margin-top: 10px; min-height: 44px; padding: 0 20px; border-radius: 99px; border: 1.5px solid rgba(255,233,166,.42); background: rgba(0,0,0,.2); color: #FFE7A3;
@@ -4207,8 +4039,6 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .fin-confetti.asleep > * { animation-play-state: paused; }
 @keyframes finRise { from { transform: translateY(24px) scale(.6); opacity: 0; } }
 @keyframes finPop { from { transform: scale(.4); opacity: 0; } }
-@keyframes finGrow { from { transform: scaleY(0); } }
-@keyframes finCrown { from { transform: translateY(-70px) rotate(-20deg); opacity: 0; } }
 @keyframes finFall { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translate(var(--dx), var(--fy, 640px)) rotate(var(--r)); opacity: 0; } }
 @keyframes finDrift { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 6% { opacity: 1; } 50% { transform: translate(var(--dx), calc(var(--fy, 640px) * .5)) rotate(calc(var(--r) * .5)); }
   90% { opacity: 1; } 100% { transform: translate(0, var(--fy, 640px)) rotate(var(--r)); opacity: 0; } }
@@ -4223,7 +4053,7 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .tm-list img { grid-row: span 2; width: 44px; height: 44px; object-fit: contain; }
 .tm-list b { font: 800 1rem/1.15 var(--display); }
 .tm-list span { color: var(--paper-ink2); font-size: .88rem; line-height: 1.3; }
-.tm-med, .aw-med { flex: none; display: grid; place-items: center; border-radius: 50%; border: 3px solid transparent;
+.tm-med { flex: none; display: grid; place-items: center; border-radius: 50%; border: 3px solid transparent;
   background: radial-gradient(circle at 50% 35%, var(--teal-hi), var(--teal-lo)) padding-box, var(--rim) border-box; }
 .tm-med { width: 66px; height: 66px; } .tm-med img { width: 50px; height: 50px; object-fit: contain; }
 .tm-plaque > div { flex: 1; min-width: 0; }
@@ -4232,40 +4062,13 @@ button.seat-av { padding: 0; border-radius: 50%; }
 .tm-table { flex: none; } .tm-table .avs .peg { box-shadow: 0 0 0 2px var(--paper); }
 @media (max-width: 520px) { .tm-table { display: none; } }
 /* Awards: paper cards with an enamel medal, rarest first. */
-.aw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .aw { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 14px 10px; border-radius: 18px; border: 2px solid transparent; text-align: center; color: var(--paper-ink);
   background: radial-gradient(120% 90% at 50% 0%, var(--paper-hi), var(--paper) 62%, var(--paper-lo)) padding-box, var(--rim) border-box;
   animation: finRise .5s var(--spring) both; animation-delay: calc(var(--i) * 70ms); }
-.aw-med { width: 64px; height: 64px; margin-bottom: 4px; } .aw-med img { width: 46px; height: 46px; object-fit: contain; }
 .aw b { font: 800 1rem/1.15 var(--display); text-wrap: balance; }
 .aw small { color: var(--paper-ink2); font-size: .82rem; line-height: 1.3; text-wrap: balance; }
-.aw-who { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin-top: auto; padding-top: 8px; font: 700 .9rem/1 var(--display); }
-.aw-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aw-who .peg { box-shadow: 0 0 0 2px var(--paper); }
-.aw-more { display: flex; justify-content: center; margin-top: 16px; }
 .badge-art { width: 40px; height: 40px; object-fit: contain; }
 /* ── Page heroes: a full-bleed top section under the nav, deep enamel like the finale (Learn, Stats, a table) ── */
-.ptop { position: relative; isolation: isolate; overflow: hidden; color: #FFF7E2;
-  margin-top: calc(-60px - env(safe-area-inset-top)); padding: calc(66px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
-  background: radial-gradient(80% 70% at 78% 18%, rgba(var(--glow), .24), rgba(var(--glow2), 0) 70%), linear-gradient(180deg, var(--now-2), var(--now-3) 88%);
-  border-bottom: 2px solid var(--gilt); margin-bottom: 6px; }
-.ptop::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--back-tile, none); opacity: .5; }
-.ptop-in { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; row-gap: 6px; }
-.ptop-title { grid-column: 1; margin: 0; font: 800 2.5rem/1.02 var(--display); font-variation-settings: "SOFT" 50; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; animation: finRise .5s var(--spring) both; }
-.ptop-sub { grid-column: 1; margin: 0; color: rgba(255,247,226,.84); font-size: 1rem; line-height: 1.35; text-wrap: pretty; animation: finRise .5s .08s var(--spring) both; }
-.ptop-art { grid-column: 2; grid-row: 1 / span 2; width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0,0,0,.4)); animation: finPop .6s .15s var(--spring) both; }
-.ptop-avs { grid-column: 2; grid-row: 1 / span 2; } .ptop-avs .avs .peg { box-shadow: 0 0 0 2px var(--now-2); }
-.has-top .nav:not(.collapsed) .nav-back { color: #FFE7A3; }
-.ptop .fin-podium.tp { grid-column: 1 / -1; justify-self: center; max-width: 360px; padding-top: 34px; }
-.ptop .fin-base { grid-column: 1 / -1; justify-self: center; width: calc(100% + 16px); max-width: 376px; height: 14px; margin-top: -6px; }
-.fin-podium.tp .fpod b { font-size: .98rem; } .fin-podium.tp .fpod-pts { font-size: .9rem; }
-.fin-podium.tp .fpod-crown { width: 44px; top: -32px; animation-delay: .9s; }
-.fin-podium.tp .fpod.p1 .fpod-plinth { height: 76px; } .fin-podium.tp .fpod.p2 .fpod-plinth { height: 58px; } .fin-podium.tp .fpod.p3 .fpod-plinth { height: 44px; }
-.fin-podium.tp .fpod-plinth { padding-top: 8px; } .fin-podium.tp .fpod-plinth img { width: 34px; height: 34px; } .fin-podium.tp .fpod.p1 .fpod-plinth img { width: 40px; height: 40px; }
-button.fpod { color: inherit; font: inherit; } button.fpod:active .fpod-av { transform: scale(.94); } .fpod-av { transition: transform .2s var(--spring); }
-.ptop .peg { box-shadow: 0 0 0 3px #FFF7E2, 0 6px 12px -2px rgba(0,0,0,.4); }
-.ptop .peg.ring { box-shadow: 0 0 0 3px #FFF7E2, 0 0 0 6px var(--gold-ring), 0 8px 16px 2px rgba(0,0,0,.35); }
-@media (min-width: 760px) { .ptop-title { font-size: 3rem; } .ptop-art { width: 120px; height: 120px; } }
 
 /* ── Learn, in kit parts: numbered steps in enamel rings, paper callouts, tilted value tiles, a paper Q&A ── */
 .steps { gap: 14px; } .steps li { grid-template-columns: auto 1fr; padding: 0; align-items: start; } .steps li:not(:last-child)::before { content: none; }
@@ -4283,42 +4086,17 @@ button.fpod { color: inherit; font: inherit; } button.fpod:active .fpod-av { tra
 .call p { margin: 3px 0 0; color: var(--paper-ink2); font-size: .95rem; line-height: 1.4; }
 .call ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; color: var(--paper-ink2); font-size: .95rem; line-height: 1.4; }
 .call li::marker { color: var(--gilt); }
-.rule-card { position: relative; display: grid; justify-items: center; gap: 8px; margin-top: 30px; padding: 36px 16px 18px; border-radius: 22px; border: 3px solid transparent; text-align: center; color: var(--paper-ink);
-  background: radial-gradient(120% 80% at 50% 0%, var(--paper-hi), var(--paper) 62%, var(--paper-lo)) padding-box, var(--rim) border-box; box-shadow: 0 16px 28px -18px rgba(0,0,0,.55); animation: finRise .5s var(--spring) both; }
-.rc-num { position: absolute; top: -24px; left: 50%; margin-left: -24px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; border: 3px solid transparent;
-  font: 900 1.4rem/1 var(--display); color: #FFF7E2; background: radial-gradient(circle at 50% 35%, var(--teal-face), var(--teal-lo)) padding-box, var(--rim) border-box; box-shadow: 0 6px 10px -4px rgba(0,0,0,.5); }
-.rule-card h3 { margin: 0; font: 800 1.6rem/1.05 var(--display); letter-spacing: -.01em; }
-.rc-line { margin: 0; font: 700 .82rem/1.2 var(--label); letter-spacing: .1em; text-transform: uppercase; color: #7A5A1E; }
-.rc-goal { margin: 2px 0 0; color: var(--paper-ink); font-size: .98rem; line-height: 1.4; text-wrap: pretty; }
-.rc-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; margin-top: 4px; }
-.rc-facts span { display: grid; gap: 3px; padding: 8px 4px; border-radius: 12px; background: rgba(255,255,255,.6); border: 1px solid rgba(196,148,62,.35); font: 700 .7rem/1.1 var(--label); letter-spacing: .06em; text-transform: uppercase; color: #6E5530; }
-.rc-facts b { font: 800 1.35rem/1 var(--num); color: var(--paper-ink); letter-spacing: 0; }
-.rpick { gap: 4px; } .rpick .rnum { width: 40px; height: 40px; border: 2px solid var(--gline2); background: var(--glass); color: var(--ink); font: 800 1rem/1 var(--display); transition: transform .2s var(--spring); }
-.rpick .rnum.on { border-color: transparent; color: #FFF7E2; background: radial-gradient(circle at 50% 35%, var(--teal-face), var(--teal-lo)) padding-box, var(--rim) border-box; transform: translateY(-2px); }
-.rpick .rnum:active { transform: scale(.92); }
-.sheet .rpick .rnum:not(.on) { border-color: var(--paper-line); background: rgba(255,255,255,.55); color: var(--paper-ink); }
 .values { gap: 10px; padding: 4px 2px 6px; }
 .values div { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 14px 4px 12px; border-radius: 14px; border: 2px solid #D9B166; text-align: center; color: var(--paper-ink);
   background: linear-gradient(180deg, #FFFFFF, #F6EAC9); box-shadow: 0 8px 14px -8px rgba(0,0,0,.5); transform: rotate(-2deg); transition: transform .25s var(--spring); }
 .values div:nth-child(even) { transform: rotate(2deg); } .values div:active { transform: rotate(0) scale(.96); }
 .values span { font: 700 .8rem/1.1 var(--label); letter-spacing: .06em; text-transform: uppercase; color: #6E5530; }
 .values b { font: 800 1.6rem/1 var(--num); } .values .long b { font-size: .95rem; line-height: 1.15; }
-.faq { padding: 4px 6px; border-radius: 18px; border: 2px solid transparent; overflow: hidden; color: var(--paper-ink);
-  background: linear-gradient(180deg, var(--paper-hi), var(--paper)) padding-box, var(--rim-soft) border-box; }
-.faq .qa { border-bottom: 0; } .faq .qa + .qa { border-top: 1px solid rgba(196,148,62,.35); }
-.faq .qa summary { font: 700 1.02rem/1.3 var(--display); border-radius: 12px; transition: background .2s ease; }
-.faq .qa summary:active { background: rgba(168,111,27,.08); }
-.faq .qa summary svg { color: #A86F1B; } .faq .qa p { color: var(--paper-ink2); } .faq .qa[open] p { animation: finRise .3s var(--out-e) both; }
-
-.glossary { padding: 2px 16px; } .glossary .gloss { display: grid; gap: 4px; padding: 13px 0; }
-.glossary .gloss + .gloss { border-top: 1px solid rgba(196,148,62,.35); }
-.glossary .gloss b { font: 800 1.08rem/1.2 var(--display); color: var(--paper-ink); } .glossary .gloss small { color: var(--paper-ink2); font-size: .95rem; line-height: 1.4; }
 /* ── Profile: the player's stage, a dotted ledger, the cabinet on a shelf ── */
 .pf-stage { position: relative; display: grid; place-items: end center; height: 196px; border-radius: 20px; overflow: hidden; isolation: isolate;
   background: radial-gradient(75% 85% at 50% 28%, color-mix(in srgb, var(--peg) 52%, #FFF4D6) 0%, var(--peg) 58%, color-mix(in srgb, var(--peg) 62%, #1A0A08) 100%); }
 .pf-stage::before { content: ""; position: absolute; z-index: -1; left: 50%; bottom: 10px; width: 170px; height: 26px; translate: -50% 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(20,6,4,.42), rgba(20,6,4,0)); }
 .pf-card { display: block; width: 112px; margin-bottom: 20px; rotate: -5deg; filter: drop-shadow(0 12px 14px rgba(20,6,4,.4)); animation: pfHop .8s .2s var(--spring) both; }
-.pf-peg { display: block; margin-bottom: 34px; animation: pfHop .8s .2s var(--spring) both; } .pf-peg .peg { box-shadow: 0 0 0 4px #FFF7E2, 0 14px 18px -4px rgba(20,6,4,.45); }
 @keyframes pfHop { 0% { opacity: 0; translate: 0 26px; scale: .86; } 55% { opacity: 1; translate: 0 -10px; scale: 1.03; } 100% { translate: 0 0; scale: 1; } }
 .pf-who { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; }
 .pf-who p { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; margin: 0; color: var(--ink2); font-size: 1rem; line-height: 1.3; }
@@ -4364,7 +4142,6 @@ button.fpod { color: inherit; font: inherit; } button.fpod:active .fpod-av { tra
   background: linear-gradient(180deg, var(--teal-hi), var(--teal-lo)) padding-box, var(--rim) border-box; box-shadow: 0 3px 6px rgba(0,0,0,.35);
   opacity: 0; transform: scale(.4) rotate(-30deg); transition: transform .35s var(--spring), opacity .15s ease; }
 [aria-checked="true"] > .tick { opacity: 1; transform: none; }
-.choices { display: grid; gap: 12px; }
 .choice { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 48px 14px 14px; border-radius: 20px; border: 3px solid transparent; text-align: left; color: var(--paper-ink);
   background: radial-gradient(120% 90% at 30% 0%, var(--paper-hi), var(--paper) 60%, var(--paper-lo)) padding-box, var(--rim-soft) border-box; box-shadow: 0 8px 16px -12px rgba(60,40,10,.5); transition: transform .2s var(--spring); }
 .choice img { flex: none; width: 60px; height: 60px; object-fit: contain; filter: drop-shadow(0 4px 5px rgba(0,0,0,.25)); }
@@ -4396,7 +4173,7 @@ button.fpod { color: inherit; font: inherit; } button.fpod:active .fpod-av { tra
 .cab-cell .nm { padding-top: 12px; font: 700 .88rem/1.12 var(--label); letter-spacing: .01em; text-wrap: balance; }
 .cab-cell.no .nm { color: var(--ink2); }
 .cab-cell .n { position: absolute; right: -6px; top: -4px; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center;
-  font: 700 .78rem/1 var(--num); font-style: normal; color: #0F3247; background: linear-gradient(180deg, #FFEDB0, #E9B44C); box-shadow: 0 2px 4px rgba(0,0,0,.35); }
+  font: 700 .78rem/1 var(--num); font-style: normal; color: var(--paper-ink); background: linear-gradient(180deg, #FFEDB0, #E9B44C); box-shadow: 0 2px 4px rgba(0,0,0,.35); }
 .cab-cell[aria-pressed="true"] .med { translate: 0 -7px; box-shadow: 0 0 0 3px rgba(255,237,176,.9), 0 16px 18px -8px rgba(0,0,0,.6); }
 .cab-cell[aria-pressed="true"] .nm { color: var(--hl); }
 .cab-cell:active .med { scale: .94; }
@@ -4412,11 +4189,7 @@ button.fpod { color: inherit; font: inherit; } button.fpod:active .fpod-av { tra
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; } }
 `;
 (function () { const el = document.createElement("style"); el.textContent = CSS; document.head.appendChild(el); })();
-(function launchLook() {
-  const st = loadSettings();
-  if (st.surprise) { const others = Object.keys(LOOKS).filter(k => k !== st.look); st.look = others[Math.floor(Math.random() * others.length)]; saveJSON(SETTINGS_KEY, st); }
-  applyLook(st.look);
-})();
+applyLook("midnight");
 
 
 export { App };

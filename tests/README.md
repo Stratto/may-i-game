@@ -19,7 +19,8 @@ Run `npm run dev` and open `/tests/lab.html` (add `?auto` to start the
 run straight away).
 
 **Real-tap walk** (`tests/e2e/tap.py`) drives the app in Safari's engine at
-390 by 664, the height Safari leaves on an iPhone. Every press is a mouse tap at
+390 by 664 and 17px text, the height Safari leaves on an iPhone and the text size
+it uses (a Mac's WebKit would use 13px). Every press is a mouse tap at
 the point the browser reports as on top, so a covered control or one with taps
 switched off fails. It checks every visible control on the start screen and each
 tab, a House rules switch, and that a round for four fits without scrolling.

@@ -1,11 +1,12 @@
 const CACHE = "mayi-v100";
-const CORE = [
-  "./",
-  "./index.html",
-  "./manifest.json",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./apple-touch-icon.png",
+// Filled in by the build with the app's own code: without it the page opens blank offline.
+const CODE = [];
+// Filled in by the build: every award and button picture, so none is missing offline.
+const ICONS = [];
+const MUST = ["./", "./index.html", ...CODE];
+// Everything else the app looks right with. One of these failing never stops a version from installing.
+const NICE = [
+  "./manifest.json", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", ...ICONS,
   "./art/logo-wordmark-v2.webp",
   "./art/suit-tile.webp",
   "./art/card-back.webp",
@@ -15,16 +16,6 @@ const CORE = [
   "./art/suits/diamond.webp",
   "./art/suits/spade.webp",
   "./art/suits/club.webp",
-  "./art/icons/play.webp",
-  "./art/icons/rules.webp",
-  "./art/icons/trophy.webp",
-  "./art/icons/settings.webp",
-  "./art/icons/mayi.webp",
-  "./art/icons/out.webp",
-  "./art/icons/medal1.webp",
-  "./art/icons/medal2.webp",
-  "./art/icons/medal3.webp",
-  "./art/icons/crown.webp",
   "./art/avatars/heart-k.webp",
   "./art/avatars/heart-q.webp",
   "./art/avatars/heart-j.webp",
@@ -38,18 +29,41 @@ const CORE = [
   "./art/avatars/club-q.webp",
   "./art/avatars/club-j.webp",
   "./art/avatars/joker.webp",
+  "./art/logo-emblem.webp",
+  "./art/courts/sm/joker.webp",
+  "./art/courts/sm/heart-k.webp",
+  "./art/courts/sm/heart-q.webp",
+  "./art/courts/sm/heart-j.webp",
+  "./art/courts/sm/diamond-k.webp",
+  "./art/courts/sm/diamond-q.webp",
+  "./art/courts/sm/diamond-j.webp",
+  "./art/courts/sm/spade-k.webp",
+  "./art/courts/sm/spade-q.webp",
+  "./art/courts/sm/spade-j.webp",
+  "./art/courts/sm/club-k.webp",
+  "./art/courts/sm/club-q.webp",
+  "./art/courts/sm/club-j.webp",
 ];
 
+// A version only takes over once its page and code are saved, so the old one keeps working offline until then.
 self.addEventListener("install", e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(CORE).catch(() => {})).then(() => self.skipWaiting())
+    caches.open(CACHE).then(c => c.addAll(MUST.map(u => new Request(u, { cache: "reload" })))
+      .then(() => Promise.all(NICE.map(async u => { const had = await caches.match(u); return (had ? c.put(u, had) : c.add(u)).catch(() => {}); })))).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", e => {
   e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    // Pictures and fonts seen before come along, so an update never loses them.
+    caches.keys().then(async keys => {
+      const cur = await caches.open(CACHE);
+      for (const k of keys.filter(x => x.startsWith("mayi-") && x !== CACHE)) {
+        const old = await caches.open(k);
+        for (const q of await old.keys()) if (/\/art\/|fonts\.g/.test(q.url) && !(await cur.match(q))) { const r = await old.match(q); if (r) await cur.put(q, r).catch(() => {}); }
+        await caches.delete(k);
+      }
+    })
       .then(() => self.clients.claim())
   );
 });
@@ -63,11 +77,13 @@ self.addEventListener("fetch", e => {
   // The version file always goes to the network, so the app can tell when a newer version is live.
   if (isSame && url.pathname.endsWith("/version.json")) return;
   // The app page itself: network first, so a reload gets the newest version; the saved copy when offline.
+  // On a weak signal it waits four seconds for the network, then opens the saved copy.
   if (e.request.mode === "navigate" || (isSame && /\/(index\.html)?$/.test(url.pathname))) {
-    e.respondWith(fetch(e.request).then(res => {
-      if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-      return res;
-    }).catch(() => caches.match(e.request).then(m => m || caches.match("./index.html"))));
+    // The saved page is never replaced here: it was stored together with the code it needs, and they stay a pair.
+    const saved = () => caches.open(CACHE).then(c => c.match("./index.html"));
+    const net = fetch(e.request);
+    e.respondWith(Promise.race([net, new Promise(r => setTimeout(r, 4000))])
+      .then(res => res || saved().then(m => m || net)).catch(() => saved().then(m => m || Response.error())));
     return;
   }
 

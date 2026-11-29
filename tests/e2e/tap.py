@@ -20,6 +20,10 @@ fails, errors = [], []
 def fail(msg):
     print("  FAIL " + msg); fails.append(msg)
 
+# iPhones show body text at 17px; this Mac's Safari engine says 13px, which hid rounds that were too tall (29 Nov).
+def phone_text(p):
+    p.add_init_script("addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = 'html{font-size:17px!important}'; document.head.append(st); })")
+
 def shot(p, name):
     os.makedirs(SHOTS, exist_ok=True); p.screenshot(path=os.path.join(SHOTS, name + ".png"))
 
@@ -65,7 +69,7 @@ NAMES = ["Ana", "Ben", "Cy", "Di", "Eve", "Fin", "Gus", "Hal"]
 
 def fresh(br):
     ctx = br.new_context(viewport={"width": 390, "height": 664}, device_scale_factor=2)
-    p = ctx.new_page()
+    p = ctx.new_page(); phone_text(p)
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.on("console", lambda m: m.type == "error" and errors.append(m.text))
     p.add_init_script("sessionStorage.setItem('mayi:intro', '1')")
@@ -175,7 +179,7 @@ def game(br, n, full):
 def back_button(br):
     print("phone back button")
     ctx = br.new_context(viewport={"width": 390, "height": 664}, device_scale_factor=2)
-    p = ctx.new_page()
+    p = ctx.new_page(); phone_text(p)
     p.on("pageerror", lambda e: errors.append(str(e)))
     seed = open(os.path.join(HERE, "seed.js")).read()
     p.add_init_script(seed + "\nsessionStorage.setItem('mayi:intro','1'); if (!sessionStorage.getItem('seeded')) { __mayiSeed({}); sessionStorage.setItem('seeded','1'); }")
@@ -196,7 +200,7 @@ def back_button(br):
 def returning(br):
     print("returning player (two tables)")
     ctx = br.new_context(viewport={"width": 390, "height": 664}, device_scale_factor=2)
-    p = ctx.new_page()
+    p = ctx.new_page(); phone_text(p)
     p.on("pageerror", lambda e: errors.append(str(e)))
     seed = open(os.path.join(HERE, "seed.js")).read()
     p.add_init_script(seed + "\nsessionStorage.setItem('mayi:intro','1'); if (!sessionStorage.getItem('seeded')) { __mayiSeed({}); sessionStorage.setItem('seeded','1'); }")
@@ -274,7 +278,7 @@ def returning(br):
 with sync_playwright() as pw:
     br = pw.webkit.launch()
     ctx = br.new_context(viewport={"width": 390, "height": 664}, device_scale_factor=2, has_touch=False)
-    p = ctx.new_page()
+    p = ctx.new_page(); phone_text(p)
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.on("console", lambda m: m.type == "error" and errors.append(m.text))
     p.add_init_script("sessionStorage.setItem('mayi:intro', '1')")   # skip the opening

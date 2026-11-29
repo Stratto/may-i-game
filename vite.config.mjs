@@ -1,6 +1,6 @@
-import { defineConfig } from "vite";
+import { defineConfig, transformWithEsbuild } from "vite";
 import react from "@vitejs/plugin-react";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 // The art folder at the root is the one source for images: the app asks for
 // "art/..." at run time, and the UI kit links to it too. Copy it into the build
@@ -15,14 +15,32 @@ const shipArt = () => ({
   closeBundle() {
     cpSync("art", "dist/art", { recursive: true, filter: p => !/(\.DS_Store|_preview)/.test(p) });
     const sw = "dist/sw.js";
-    writeFileSync(sw, readFileSync(sw, "utf8").replace(/const CACHE = "[^"]*";/, `const CACHE = "mayi-${BUILD}";`));
+    // The built code has a new name every build, so the list of what must be saved for offline is written here.
+    const code = readdirSync("dist/assets").map(f => "./assets/" + f);
+    writeFileSync(sw, readFileSync(sw, "utf8").replace(/const CACHE = "[^"]*";/, `const CACHE = "mayi-${BUILD}";`)
+      .replace(/const CODE = \[\];/, `const CODE = ${JSON.stringify(code)};`)
+      .replace(/const ICONS = \[\];/, `const ICONS = ${JSON.stringify(readdirSync("dist/art/icons").filter(f => /\.webp$/.test(f) && !/^medal/.test(f)).map(f => "./art/icons/" + f))};`));
     writeFileSync("dist/version.json", JSON.stringify({ v: BUILD }));
   },
 });
 
+// Vite leaves styles written in the page as they are; this takes out their comments and spaces.
+const smallStyles = () => ({
+  name: "may-i-small-styles",
+  apply: "build",
+  transformIndexHtml: { order: "post", async handler(html) {
+    const parts = html.split(/(<style[^>]*>[\s\S]*?<\/style>)/);
+    for (let i = 1; i < parts.length; i += 2) {
+      const [, open, css] = /^(<style[^>]*>)([\s\S]*)<\/style>$/.exec(parts[i]);
+      parts[i] = open + (await transformWithEsbuild(css, "kit.css", { loader: "css", minifyWhitespace: true, target: "esnext" })).code + "</style>";
+    }
+    return parts.join("");
+  } },
+});
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), shipArt()],
+  plugins: [react(), smallStyles(), shipArt()],
   define: { __BUILD__: JSON.stringify(BUILD) },
   build: { outDir: "dist", assetsDir: "assets", sourcemap: false },
 });
