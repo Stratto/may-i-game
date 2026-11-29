@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<style>body{margin:0}:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);background:#0B5866}</style>
+<title>Rummy Pot Trial</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Fraunces:opsz,wght@9..144,600;9..144,800&display=swap">
+<style>
+/* One phone column: pick a game, seat players, race to the target, count each hand, settle up. Single look, taken from the app's Lagoon. */
+:root{color-scheme:dark;--water:#0B5866;--deep:#05363f;--panel:#07424d;--line:#3d7f84;--text:#FFF7E2;--soft:#D9F3EC;--gold:#FFE7A3;--gilt:#E9B44C;--paper:#FBF0D6;--ink:#0F3247;--ink2:#3D5361;--red:#A8263B;--pink:#FFB9BC;
+--display:"Fraunces",Georgia,serif;--num:"Barlow Semi Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box}html,body{min-height:100%}
+body{background:var(--water);color:var(--text);font:17px/1.4 -apple-system,system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:480px;margin:0 auto;padding-block:12px 28px;display:grid;gap:16px}main>*{min-width:0}
+h1,h2,p{margin:0}h1{font:800 30px/1.1 var(--display);text-wrap:balance}h2{font:600 20px/1.2 var(--display)}
+.note{color:var(--soft);font-size:15px}
+button,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation;min-height:48px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.main{background:var(--paper);color:var(--ink);border:2px solid var(--gilt);border-radius:99px;font:800 19px var(--display);padding:12px 20px;width:100%}
+.main:disabled{background:var(--panel);color:var(--soft);border-color:var(--line);cursor:default}
+.quiet{background:none;border:0;color:var(--gold);padding:8px 10px;text-decoration:underline;text-underline-offset:4px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick button{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:14px 12px;text-align:left}
+.pick button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--gilt)}
+.pick b{display:block;font:800 21px var(--display)}.pick span{font-size:15px}
+.row{display:flex;align-items:center;gap:10px;min-height:52px}.row>.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.row+.row{border-top:1px solid var(--line)}
+input{width:100%;min-height:48px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+input.n{width:108px;font:700 21px var(--num);text-align:right}
+.chip{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 14px;white-space:nowrap}.chip[aria-pressed=true]{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pot{text-align:center}.pot b{display:block;font:700 60px/1 var(--num);color:var(--gold)}
+.lane{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0;text-align:left;display:grid;gap:7px}
+.lane .l{display:flex;gap:10px;align-items:baseline}.lane .nm{font:600 20px var(--display);flex:1;min-width:0;overflow-wrap:anywhere}
+.lane .sc{font:700 30px/1 var(--num);font-variant-numeric:tabular-nums}.lane .s{font-size:15px;color:var(--soft)}
+.track{height:8px;border-radius:9px;background:var(--deep);overflow:hidden}.track i{display:block;height:100%;background:var(--gilt)}
+.piles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.piles button{border:2px solid var(--line);background:var(--panel);border-radius:14px;padding:8px}
+.piles button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--gilt)}.piles b{display:block;font:700 30px/1.1 var(--num)}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.key{position:relative;background:var(--paper);color:var(--ink);border:0;border-radius:12px;min-height:66px;padding:4px;font:800 18px/1.1 var(--display)}
+.key span{display:block;font:600 15px var(--num)}.key.r{color:var(--red)}.key i{position:absolute;top:-6px;right:-4px;min-width:24px;border-radius:12px;background:var(--gold);color:var(--ink);font:700 16px/24px var(--num);padding:0 5px}
+.net{font:700 38px/1 var(--num);color:var(--gold)}.neg{color:var(--pink)}
+.err{color:var(--pink)}
+.tag{display:inline-block;background:var(--deep);border-radius:8px;padding:4px 10px;font-size:15px;color:var(--soft);justify-self:start}
+</style>
+</head>
+<body>
+<main id="app" aria-live="off"></main>
+<script>
+const app=document.getElementById('app');
+const V={rummy:[['2 ♥♦',200,1],['3 ♥♦',300,1],['5 ♥♦',500,1],['Joker',50],['Ace',20],['J Q K',10],['Others',5]],
+ mayi:[['Joker',15],['Ace',15],['J Q K',10],['10',10],['9',9],['8',8],['7',7],['6',6],['5',5],['4',4],['3',3],['2',2]]};
+const S={at:'setup',kind:'rummy',money:true,buy:100,target:3000,names:['Sam','Alex','Jo','Robin'],paid:[true,true,true,false],rounds:[],cur:null,log:[],err:''};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $m=n=>(n<0?'−$':'$')+Math.abs(n).toLocaleString('en-AU',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const f=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('en-AU');
+const rum=()=>S.kind==='rummy';
+const totals=()=>S.names.map((_,i)=>S.rounds.reduce((a,r)=>a+r[i],0));
+// Pure rule: who, if anyone, has won.
+function winners(t,kind,target,rounds){
+ if(kind==='mayi'){if(rounds<7)return[];const m=Math.min(...t);return t.map((x,i)=>x===m?i:-1).filter(i=>i>=0)}
+ const m=Math.max(...t);if(m<target)return[];const w=t.map((x,i)=>x===m?i:-1).filter(i=>i>=0);return w.length>1?[]:w}
+const pot=()=>S.paid.filter(Boolean).length*S.buy;
+const sum=(p,pile)=>p['t'+pile]!=null?p['t'+pile]:V[S.kind].reduce((a,k,i)=>a+k[1]*(p[pile][i]||0),0);
+const score=p=>rum()?sum(p,'down')-sum(p,'left'):sum(p,'left');
+const fresh=()=>S.names.map(()=>({down:{},left:{},tdown:null,tleft:null,done:false}));
+const go=at=>{S.at=at;S.err='';draw();scrollTo(0,0)};
+const A={
+ kind:k=>{S.kind=k;draw()},money:()=>{S.money=!S.money;draw()},paid:i=>{S.paid[i]=!S.paid[i];draw()},
+ add:()=>{S.names.push('');S.paid.push(false);draw();document.getElementById('n'+(S.names.length-1)).focus()},
+ drop:i=>{S.names.splice(i,1);S.paid.splice(i,1);draw()},
+ start:()=>{S.names=S.names.map(s=>s.trim());
+  if(S.names.some(s=>!s))S.err='Every player needs a name.';
+  else if(S.money&&!(S.buy>0))S.err='Set how much each player puts in.';
+  else if(S.money&&S.paid.some(p=>!p))S.err='Still to pay: '+S.names.filter((_,i)=>!S.paid[i]).join(', ')+'.';
+  else if(rum()&&!(S.target>0))S.err='Set the points to play to.';
+  else{S.rounds=[];S.cur=null;return go('game')}draw()},
+ round:()=>{S.cur={out:null,p:fresh()};go('out')},
+ out:i=>{S.cur.out=i;S.cur.p.forEach((p,j)=>{p.done=!rum()&&j===i});if(!rum()){S.cur.p[i].left={};S.cur.p[i].tleft=null}A.who(S.cur.p.findIndex(p=>!p.done))},
+ who:i=>{S.who=i;S.pile=rum()?'down':'left';go('hand')},
+ pile:p=>{S.pile=p;draw()},
+ key:k=>{const p=S.cur.p[S.who];p['t'+S.pile]=null;p[S.pile][k]=(p[S.pile][k]||0)+1;draw()},
+ clear:()=>{const p=S.cur.p[S.who];p[S.pile]={};p['t'+S.pile]=null;draw()},
+ doneHand:()=>{S.cur.p[S.who].done=true;const n=S.cur.p.findIndex(p=>!p.done);n<0?go('count'):A.who(n)},
+ save:()=>{S.rounds.push(S.cur.p.map(score));S.cur=null;const w=winners(totals(),S.kind,S.target,S.rounds.length);
+  if(w.length){if(S.money)S.log.push({label:(rum()?'Rummy':'May I?')+', '+$m(pot())+' pot',net:S.names.map((n,i)=>[n,(w.includes(i)?pot()/w.length:0)-S.buy])});go('win')}else go('game')},
+ undo:()=>{if(S.at==='win'&&S.money)S.log.pop();S.rounds.pop();go('game')},
+ off:()=>go('off'),back:()=>go('game'),count:()=>go('count'),again:()=>{S.paid=S.names.map(()=>false);S.rounds=[];go('setup')},new:()=>{S.rounds=[];S.cur=null;go('setup')},
+ ahead:()=>{const n=S.names.length;S.rounds=rum()?[S.names.map((_,i)=>Math.max(400,S.target-150-i*205))]:Array.from({length:6},(_,r)=>S.names.map((_,i)=>20+((i*37+r*19)%55)));go('game')},
+ ledger:()=>go('ledger')};
+const B=(cls,a,arg,html,x='')=>`<button class="${cls}" data-a="${a}" data-v="${arg}" ${x}>${html}</button>`;
+const pr=x=>`aria-pressed="${!!x}"`;
+const ledger=()=>{const t={};S.log.forEach(g=>g.net.forEach(([n,v])=>t[n]=(t[n]||0)+v));return Object.entries(t).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="row"><span class="grow">${esc(n)}</span><b class="${v<0?'neg':''}">${v>0?'+':''}${$m(v)}</b></div>`).join('')};
+const P={
+ setup:()=>`<span class="tag">Trial version. Games stay on this phone.</span><h1>New game</h1>
+ <div class="pick">${B('','kind','rummy','<b>Rummy</b><span>Highest score wins, first to the target</span>',pr(rum()))}${B('','kind','mayi','<b>May I?</b><span>Seven rounds, lowest score wins</span>',pr(!rum()))}</div>
+ ${rum()?`<div class="row"><label class="grow" for="target">Play to</label><input class="n" id="target" inputmode="numeric" value="${S.target}"></div>`:''}
+ <div class="row"><span class="grow"><b>Money in</b><br><span class="note">Keeps a record. The app never holds the money.</span></span>${B('chip','money','',S.money?'On':'Off',pr(S.money)+' aria-label="Money in"')}</div>
+ ${S.money?`<div class="row"><label class="grow" for="buy">Each player puts in $</label><input class="n" id="buy" inputmode="decimal" value="${S.buy}"></div>`:''}
+ <section><h2>Players</h2>${S.names.map((n,i)=>`<div class="row"><input class="grow" id="n${i}" data-n="${i}" aria-label="Player ${i+1} name" value="${esc(n)}">${S.money?B('chip','paid',i,S.paid[i]?'Paid ✓':'Not paid',pr(S.paid[i])+` aria-label="${esc(n)||'Player'} has paid"`):''}${S.names.length>2?B('quiet','drop',i,'✕',`aria-label="Remove ${esc(n)||'player'}"`):''}</div>`).join('')}${S.names.length<8?B('quiet','add','','Add a player'):''}</section>
+ ${S.money?`<div class="pot"><b id="potv">${$m(pot())}</b>in the pot</div>`:''}<p class="err" role="alert">${esc(S.err)}</p>${B('main','start','','Start game')}${S.log.length?B('quiet','ledger','',"Who's up and down"):''}`,
+ game:()=>{const t=totals(),o=t.map((_,i)=>i).sort((a,b)=>rum()?t[b]-t[a]:t[a]-t[b]);const tie=rum()&&Math.max(...t)>=S.target;
+ return `<div class="top"><h1>${rum()?'Rummy':'May I?'}</h1><span class="note">Round ${S.rounds.length+1}${rum()?'':' of 7'}</span></div>
+ ${S.money?`<div class="pot"><b>${$m(pot())}</b>${rum()?'First to '+f(S.target)+' takes the pot':'Lowest after round 7 takes the pot'}</div>`:`<p>${rum()?'First to '+f(S.target)+' wins':'Lowest after round 7 wins'}</p>`}
+ ${tie?'<p>Level at the top. Play one more round to decide it.</p>':''}
+ <div>${o.map(i=>`<div class="lane"><div class="l"><span class="nm">${esc(S.names[i])}</span><span class="sc ${t[i]<0?'neg':''}">${f(t[i])}</span></div>${rum()?`<div class="track"><i style="width:${Math.max(0,Math.min(100,t[i]/S.target*100))}%"></i></div><span class="s">${f(Math.max(0,S.target-t[i]))} to go${S.rounds.length?', last round '+f(S.rounds[S.rounds.length-1][i]):''}</span>`:''}</div>`).join('')}</div>
+ ${B('main','round','','Score round '+(S.rounds.length+1))}
+ <div class="top">${S.rounds.length?B('quiet','undo','','Undo last round'):B('quiet','ahead','','Skip near the end')}${B('quiet','off','',S.money?'Call it off':'End game')}</div>`},
+ out:()=>`<h1>Who went out?</h1><div>${S.names.map((n,i)=>B('lane','out',i,`<span class="nm">${esc(n)}</span>`)).join('')}</div>${B('quiet','back','','Back to the game')}`,
+ count:()=>{const ok=S.cur.p.every(p=>p.done);return `<h1>Round ${S.rounds.length+1}</h1><p class="note">${rum()?'Count the cards each player laid down, then the cards left in their hand.':'Count the cards left in each hand.'}</p>
+ <div>${S.cur.p.map((p,i)=>B('lane','who',i,`<span class="l"><span class="nm">${esc(S.names[i])}</span><span class="sc ${p.done&&score(p)<0?'neg':''}">${p.done?f(score(p)):'Count'}</span></span><span class="s">${S.cur.out===i?'Went out':p.done&&rum()?f(sum(p,'down'))+' down, '+f(sum(p,'left'))+' left':'&nbsp;'}</span>`,!rum()&&S.cur.out===i?'disabled':'')).join('')}</div>
+ ${B('main','save','','Save round',ok?'':'disabled')}${B('quiet','back','','Discard this round')}`},
+ hand:()=>{const p=S.cur.p[S.who],w=S.cur.out===S.who,c=S.pile;return `<div class="top"><h1>${esc(S.names[S.who])}</h1><span class="net ${score(p)<0?'neg':''}" aria-label="Round score ${f(score(p))}">${f(score(p))}</span></div>
+ ${rum()?`<div class="piles">${B('','pile','down',`Laid down<b>${f(sum(p,'down'))}</b>`,pr(c==='down'))}${w?`<div class="note" style="align-self:center">Went out, so nothing left in hand</div>`:B('','pile','left',`Left in hand<b>${sum(p,'left')?'−':''}${f(sum(p,'left'))}</b>`,pr(c==='left'))}</div>`:''}
+ <div class="keys">${V[S.kind].map((k,i)=>B('key'+(k[2]?' r':''),'key',i,`${k[0]}<span>${k[1]}</span>${p[c][i]&&p['t'+c]==null?`<i>${p[c][i]}</i>`:''}`)).join('')}</div>
+ <div class="row"><label class="grow" for="typed">Or type the total</label><input class="n" id="typed" inputmode="numeric" value="${p['t'+c]??''}">${B('quiet','clear','','Clear')}</div>
+ ${rum()&&c==='down'&&!w?B('main','pile','left','Now the cards left'):B('main','doneHand','','Done')}${B('quiet','count','','Back to the round')}`},
+ win:()=>{const t=totals(),w=winners(t,S.kind,S.target,S.rounds.length),o=t.map((_,i)=>i).sort((a,b)=>rum()?t[b]-t[a]:t[a]-t[b]);
+ return `<div class="pot" style="padding-top:16px"><h1>${w.map(i=>esc(S.names[i])).join(' and ')} ${w.length>1?'win':'wins'}</h1>${S.money?`<b style="margin-top:14px">${$m(pot()/w.length)}</b>${w.length>1?'each':'the whole pot'}`:''}</div>
+ <div>${o.map(i=>`<div class="row"><span class="grow">${esc(S.names[i])}</span><span>${f(t[i])}</span>${S.money?`<b class="${w.includes(i)?'':'neg'}" style="min-width:76px;text-align:right">${w.includes(i)?'+':''}${$m((w.includes(i)?pot()/w.length:0)-S.buy)}</b>`:''}</div>`).join('')}</div>
+ ${B('main','again','','Play again')}<div class="top">${B('quiet','undo','','Undo last round')}${S.money?B('quiet','ledger','',"Who's up and down"):''}</div>`},
+ off:()=>`<h1>${S.money?'Call the game off?':'End this game?'}</h1><p>${S.money?'Everyone gets their '+$m(S.buy)+' back and nobody is marked up or down.':'The scores won’t be kept.'}</p>${B('main','new','',S.money?'Call it off':'End game')}${B('quiet','back','','Keep playing')}`,
+ ledger:()=>`<h1>Who's up and down</h1><p class="note">Across ${S.log.length} game${S.log.length===1?'':'s'}</p><div>${ledger()||'<p>No money games finished yet.</p>'}</div>${B('main','again','','New game')}`};
+const KEY='rummy-trial';
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+function draw(){app.innerHTML=P[S.at]();keep()}
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const v=b.dataset.v;A[b.dataset.a](/^\d+$/.test(v)?+v:v)});
+app.addEventListener('input',e=>{const x=e.target;const num=Number(x.value.replace(/[^\d.]/g,''))||0;
+ if(x.dataset.n)S.names[+x.dataset.n]=x.value;
+ if(x.id==='buy'){S.buy=Math.round(num*100)/100;document.getElementById('potv').textContent=$m(pot())}
+ if(x.id==='target')S.target=Math.round(num);
+ if(x.id==='typed'){const p=S.cur.p[S.who];p['t'+S.pile]=x.value===''?null:Math.round(num);p[S.pile]={};
+  const n=app.querySelector('.net');n.textContent=f(score(p));n.classList.toggle('neg',score(p)<0);app.querySelectorAll('.key i').forEach(i=>i.remove());
+  const b=app.querySelector('.piles [aria-pressed=true] b');if(b)b.textContent=(S.pile==='left'&&sum(p,'left')?'−':'')+f(sum(p,S.pile))}keep()});
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&P[s.at])Object.assign(S,s)}catch(e){}
+try{draw()}catch(e){try{localStorage.removeItem(KEY)}catch(x){}location.reload()}
+</script>
+</body>
+</html>
