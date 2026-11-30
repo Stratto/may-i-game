@@ -1391,7 +1391,7 @@ function App() {
   });
   // The look follows the place: a table's page, its games and its results wear the table's look.
   const lookGame = view.gameId && s.games[view.gameId], lookGroup = ["group", "game", "recap"].includes(view.at) && s.groups[view.groupId || (lookGame && lookGame.groupId)];
-  const [sheet, setSheet] = useState(null), neutralSheet = !!sheet && (sheet.type === "house" || sheet.type === "rules");
+  const [sheet, setSheet] = useState(null), neutralSheet = !!sheet && sheet.type === "rules";
   // The round guide and House rules stay on the lagoon too, even when opened from a game.
   // Play, Learn, Stats and Settings stay neutral on the lagoon, whatever table was played last (owner, 25 Nov).
   const lookNow = lookGroup && !neutralSheet ? tableLook(lookGroup) : "midnight";
@@ -1540,18 +1540,19 @@ function App() {
           who = p.name;
           return { ...x, groups, games: { ...x.games, [gm.id]: { ...joinGame(gm, p.id, namesOf({ players: [p] }, [p.id])[p.id], target), updatedAt: now() } } }; });
         haptic(10); sound("chip"); setToast({ text: (who || "New player") + " joined the game" }); } });
-    if (sheet.type === "money" && sg && MONEY_ON) { const m = { ...MONEY_OFF, ...((s.groups[sg.groupId] || {}).money || {}), ...(sg.money || { on: false }) }, pl = plOf(s.groups[sg.groupId], sg), ids = sg.money && sg.money.on ? [...potIds(sg), ...Object.keys(sg.money.refunded || {}).filter(id => sg.money.refunded[id])] : sg.players;
-      const lock = Object.keys(sg.scores).some(i => roundDone(sg, +i));
-      sheetEl = ce(MoneySheet, { money: m, locked: lock, players: ids.map(pl), paid: Object.keys(m.paid || {}).filter(id => m.paid[id]), pot: hasMoney(sg) ? potOf(sg) : null, left: ids.filter(id => !sg.players.includes(id)), refunded: m.refunded,
-        onClose: () => { if (!payOk(m)) api.game(sg.id, x => ({ ...x, money: { ...m, on: false } })); close(); },
-        setMoney: v => { api.game(sg.id, x => ({ ...x, money: { paid: {}, ...v } })); const { paid, settled, refunded, ...keep } = v; if (payOk(v)) api.group(sg.groupId, x => ({ ...x, money: keep })); },
-        setPaid: list => api.game(sg.id, x => ({ ...x, money: { ...x.money, paid: Object.fromEntries(list.map(id => [id, true])) } })),
-        onRefund: (id, on) => api.game(sg.id, x => ({ ...x, money: { ...x.money, refunded: { ...(x.money.refunded || {}), [id]: on } } })) }); }
-    if (sheet.type === "house" && sg) sheetEl = ce(HouseSheet, { rummy: isRummy(sg), locked: sg.round > 0 || Object.keys(sg.scores).some(i => Object.keys(sg.scores[i] || {}).length), onClose: () => open("game", { gameId: sg.id }), rules: sg.rules, setRules: fn => { api.game(sg.id, x => ({ ...x, rules: fn(x.rules) })); api.group(sg.groupId, x => ({ ...x, rules: fn({ ...(isRummy(sg) ? RUMMY_RULES : DEFAULT_RULES), ...(x.rules || sg.rules) }) })); } });
-    if (sheet.type === "game" && sg) sheetEl = ce(GameMenu, { onClose: close, game: sg, group: s.groups[sg.groupId], onSettings: demo ? null : () => open("settings"), onLook: look => api.group(sg.groupId, x => ({ ...x, look })),
-      onPlayers: () => open("gamePlayers", { gameId: sg.id }), onHouse: () => open("house", { gameId: sg.id }),
+    // Money in a live game: the same parts from the pot on the round screen and the game's menu.
+    const cashOf = g => { const m = { ...MONEY_OFF, ...((s.groups[g.groupId] || {}).money || {}), ...(g.money || { on: false }) }, pl = plOf(s.groups[g.groupId], g), ids = g.money && g.money.on ? [...potIds(g), ...Object.keys(g.money.refunded || {}).filter(id => g.money.refunded[id])] : g.players;
+      return { money: m, locked: Object.keys(g.scores).some(i => roundDone(g, +i)), players: ids.map(pl), paid: Object.keys(m.paid || {}).filter(id => m.paid[id]), pot: hasMoney(g) ? potOf(g) : null, left: ids.filter(id => !g.players.includes(id)), refunded: m.refunded,
+        setMoney: v => { api.game(g.id, x => ({ ...x, money: { paid: {}, ...v } })); const { paid, settled, refunded, before, ...keep } = v; if (payOk(v)) api.group(g.groupId, x => ({ ...x, money: keep })); },
+        setPaid: list => api.game(g.id, x => ({ ...x, money: { ...x.money, paid: Object.fromEntries(list.map(id => [id, true])) } })),
+        onRefund: (id, on) => api.game(g.id, x => ({ ...x, money: { ...x.money, refunded: { ...(x.money.refunded || {}), [id]: on } } })) }; };
+    // Closing on an amount that isn't one turns it off, so a game never runs with half a pot.
+    const mendCash = g => { if (g.money && !payOk(g.money)) api.game(g.id, x => ({ ...x, money: { ...x.money, on: false, buyIn: x.money.buyIn || MONEY_OFF.buyIn } })); };
+    if (sheet.type === "money" && sg && MONEY_ON) sheetEl = ce(MoneySheet, { ...cashOf(sg), onClose: () => { mendCash(sg); close(); } });
+    if (sheet.type === "game" && sg) sheetEl = ce(GameMenu, { onClose: () => { mendCash(sg); close(); }, game: sg, group: s.groups[sg.groupId], onSettings: demo ? null : () => open("settings"), onLook: look => api.group(sg.groupId, x => ({ ...x, look })),
+      onPlayers: () => open("gamePlayers", { gameId: sg.id }), setRules: fn => { api.game(sg.id, x => ({ ...x, rules: fn(x.rules) })); api.group(sg.groupId, x => ({ ...x, rules: fn({ ...(isRummy(sg) ? RUMMY_RULES : DEFAULT_RULES), ...(x.rules || sg.rules) }) })); }, rulesLocked: sg.round > 0 || Object.keys(sg.scores).some(i => Object.keys(sg.scores[i] || {}).length),
       onFix: i => { close(); go({ at: "game", gameId: sg.id, fix: i, k: Date.now() }); },
-      onMoney: demo ? null : () => open("money", { gameId: sg.id }),
+      money: demo ? null : cashOf(sg),
       onNoResult: () => { close(); withUndo(hasMoney(sg) ? "No result. Everyone gets their money back" : "No result. Nothing counted", () => { api.game(sg.id, x => ({ ...x, status: "abandoned" })); go({ at: "group", groupId: sg.groupId }); }); },
       onEnd: () => { close(); const back = !!sg.reopened;
         withUndo(back ? "Changes discarded" : "Game ended without saving", () => { api.game(sg.id, x => x.reopened ? x.reopened : ({ ...x, status: "abandoned" })); go(back ? { at: "recap", gameId: sg.id } : { at: "group", groupId: sg.groupId }); }); },
@@ -1738,10 +1739,10 @@ function FirstRun({ onDeal, go, open, sub, taken, onDemo, startType }) {
   // Names typed so far are kept for the visit, so the guide, a reload or a wrong turn never costs them.
   const saved = useRef(null);
   if (!saved.current) { try { const v = JSON.parse(sessionStorage.getItem(FIRST_KEY) || "null"), ps = v && Array.isArray(v.players) ? v.players.filter(p => p && p.id && typeof p.name === "string").slice(0, MAX_PLAYERS) : []; saved.current = { players: ps, deal: v && ps.some(p => p.id === v.deal) ? v.deal : null, rules: v && v.rules && typeof v.rules === "object" ? v.rules : null, type: v && v.type === "rummy" ? "rummy" : "mayi", rr: v && isObj(v.rr) ? v.rr : null, money: v && isObj(v.money) ? v.money : null, paid: v && Array.isArray(v.paid) ? v.paid : [] }; } catch (e) { saved.current = { players: [], deal: null, rules: null, type: "mayi", paid: [] }; } }
-  const [type, setType] = useState(startType || saved.current.type), [rr, setRr] = useState(() => ({ ...RUMMY_RULES, ...(saved.current.rr || {}) })), [money, setMoney] = useState(() => ({ ...MONEY_OFF, ...(saved.current.money || {}) })), [paid, setPaid] = useState(saved.current.paid), [cashUp, setCashUp] = useState(false), rmm = type === "rummy";
+  const [type, setType] = useState(startType || saved.current.type), [rr, setRr] = useState(() => ({ ...RUMMY_RULES, ...(saved.current.rr || {}) })), [money, setMoney] = useState(() => ({ ...MONEY_OFF, ...(saved.current.money || {}) })), [paid, setPaid] = useState(saved.current.paid), rmm = type === "rummy";
   const [players, setPlayers] = useState(saved.current.players);
   const [draft, setDraft] = useState(""), [editing, setEditing] = useState(null), [deal, setDeal] = useState(saved.current.deal), [rolling, setRolling] = useState(false), [dface, setDface] = useState(3);
-  const [rules, setRules] = useState(() => ({ ...DEFAULT_RULES, ...(saved.current.rules || {}) })), [house, setHouse] = useState(false);
+  const [rules, setRules] = useState(() => ({ ...DEFAULT_RULES, ...(saved.current.rules || {}) }));
   useEffect(() => { try { sessionStorage.setItem(FIRST_KEY, JSON.stringify({ players, deal, rules, type, rr, money, paid })); } catch (e) {} }, [players, deal, rules, type, rr, money, paid]);
   const ref = useRef(null), ready = players.filter(p => p.name.trim()), ed = players.find(p => p.id === editing);
   const dealer = ready.find(p => p.id === deal) || ready[0] || null, two = ready.length >= 2;
@@ -1794,14 +1795,10 @@ function FirstRun({ onDeal, go, open, sub, taken, onDemo, startType }) {
         sameName(players, draft) && ce("p", { className: "dupe", role: "status" }, "There's already a " + draft.trim() + ". Add an initial, like " + draft.trim() + " B."),
         players.length > 0 && ce("p", { className: "lc-facehint" }, two ? "Drag the dots to match the seats. Tap a face to change it, or the D to pass the deal." : "Tap a face to change it.")),
       // The table's rules, agreed before the first deal as they would be at the table. The usual ones are already set.
-      ce("button", { type: "button", className: "lc-hrow lc-rulesrow", onClick: () => setHouse(true) }, ce("img", { src: "art/icons/dealerschoice.webp", alt: "" }),
-        ce("span", null, ce("b", null, "House rules"), ce("small", null, rmm ? rmShort(rr) : rulesShort(rules))), kIcon("chev")),
-      MONEY_ON && ce("button", { type: "button", className: "lc-hrow lc-rulesrow", onClick: () => setCashUp(true) }, ce("img", { src: "art/icons/fullcabinet.webp", alt: "" }),
-        ce("span", null, ce("b", null, "Money in"), ce("small", null, moneyLine(money) + (money.on ? " · " + ready.filter(p => paid.includes(p.id)).length + " of " + ready.length + " paid" : ""))), kIcon("chev"))),
-    ce("div", { className: "ph-dock lc-dock-home" }, ce("button", { className: "kb", disabled: !two || rolling, onClick: start }, label),
+      ce(HouseRow, { key: "h" + type, rowCls: "lc-hrow lc-rulesrow", rummy: rmm, rules: rmm ? rr : rules, setRules: rmm ? setRr : setRules }),
+      MONEY_ON && ce(MoneyRow, { rowCls: "lc-hrow lc-rulesrow", money, setMoney, players: ready, paid, setPaid })),
+    ce("div", { className: "ph-dock lc-dock-home" }, ce("button", { className: "kb", disabled: !two || rolling || !payOk(money), onClick: start }, label),
       ce(KTabs, { at: "home", go, sub })),
-    cashUp && ce(MoneySheet, { money, setMoney, players: ready, paid, setPaid, onClose: () => { if (!payOk(money)) setMoney({ ...money, on: false }); setCashUp(false); } }),
-    house && ce(HouseSheet, { rummy: rmm, onClose: () => setHouse(false), rules: rmm ? rr : rules, setRules: rmm ? setRr : setRules, note: "These are this table's rules. They can still change during a game, from its menu." }),
     ed && ce(AvatarSheet, { player: ed, taken: players.filter(q => q.id !== ed.id).map(q => q.color), onClose: () => setEditing(null),
       onSave: (color, avatar) => { setPlayers(players.map(p => p.id === ed.id ? { ...p, color, avatar, keep: true } : p)); setEditing(null); } }));
 }
@@ -1822,9 +1819,9 @@ function NewGameSheet({ s, groupId, rules: r0, onClose, onStart, onResume, onNew
   const [gid, setGid] = useState(() => groupId && s.groups[groupId] ? groupId : recent());
   const group = s.groups[gid] || tables[0], st = groupStats(s, group.id);
   const [sel, setSel] = useState(() => group.players.slice(0, MAX_PLAYERS).map(p => p.id)), [dealer, setDealer] = useState(null);
-  const base = t => isRummy(t) ? RUMMY_RULES : DEFAULT_RULES, [money, setMoney] = useState(() => ({ ...MONEY_OFF, ...(group.money || {}) })), [paid, setPaid] = useState([]), [cashUp, setCashUp] = useState(false);
+  const base = t => isRummy(t) ? RUMMY_RULES : DEFAULT_RULES, [money, setMoney] = useState(() => ({ ...MONEY_OFF, ...(group.money || {}) })), [paid, setPaid] = useState([]);
   const [rules, setRules] = useState(() => ({ ...base(group), ...(group.rules || r0 || (st.games[0] && st.games[0].rules) || {}) }));
-  const [pick, setPick] = useState(false), [showRules, setShowRules] = useState(false), [adding, setAdding] = useState(false), [draft, setDraft] = useState(""), [rolling, setRolling] = useState(false), [dface, setDface] = useState(3);
+  const [pick, setPick] = useState(false), [adding, setAdding] = useState(false), [draft, setDraft] = useState(""), [rolling, setRolling] = useState(false), [dface, setDface] = useState(3);
   const hold = useRef(0), held = useRef(false);
   const auto = nextDealer(group, sel, st.games[0]);
   const chosen = group.players.filter(p => sel.includes(p.id)), dId = chosen.some(p => p.id === dealer) ? dealer : auto || (chosen[0] && chosen[0].id), dp = chosen.find(p => p.id === dId);
@@ -1842,7 +1839,7 @@ function NewGameSheet({ s, groupId, rules: r0, onClose, onStart, onResume, onNew
   const newP = fresh && group.players.find(p => p.id === fresh);
   const live = st.live;
   const foot = live ? ce("button", { className: "kb", onClick: () => onResume(live) }, "Resume round " + (live.round + 1))
-    : ce("button", { className: "kb", disabled: chosen.length < 2, onClick: () => onStart(group.id, chosen.map(p => p.id), Math.max(0, chosen.findIndex(p => p.id === dId)), rules, money, paid) },
+    : ce("button", { className: "kb", disabled: chosen.length < 2 || !payOk(money), onClick: () => onStart(group.id, chosen.map(p => p.id), Math.max(0, chosen.findIndex(p => p.id === dId)), rules, money, paid) },
         chosen.length >= 2 ? "Deal round 1" : chosen.length ? "Pick one more player" : "Pick two players");
   if (facing && newP) return ce(AvatarSheet, { player: newP, taken: group.players.filter(q => q.id !== newP.id).map(q => q.color), onClose: () => setFacing(false),
     onSave: (color, avatar) => { onFace(group.id, newP.id, color, avatar); setFacing(false); } });
@@ -1878,11 +1875,8 @@ function NewGameSheet({ s, groupId, rules: r0, onClose, onStart, onResume, onNew
         ce("span", { className: "dl", "aria-hidden": true }, "D"), ce("span", null, ce("b", null, dp.name), " deals first"), ce("small", null, "Pass the deal")),
       ce("p", { className: "fine" }, dp ? "Tap a face to deal them in or out." : "Tap a face to deal them in.",
         sel.length >= MAX_PLAYERS ? " Up to " + MAX_PLAYERS + " can play." : ""),
-      ce("button", { className: "prow ng-rules", "aria-expanded": showRules, onClick: () => setShowRules(!showRules) }, ce("img", { src: "art/icons/rules.webp", alt: "" }),
-        ce("span", { className: "grow" }, ce("b", null, "House rules"), ce("small", null, isRummy(group) ? rmShort(rules) : rulesShort(rules))), kIcon("chev", "chev" + (showRules ? " open" : ""))),
-      showRules && ce(isRummy(group) ? RummyRules : KHouseRules, { rules, up: (k, v) => setRules(x => ({ ...x, [k]: v })) }),
-      MONEY_ON && ce("button", { className: "prow ng-rules", onClick: () => setCashUp(true) }, ce("img", { src: "art/icons/fullcabinet.webp", alt: "" }), ce("span", { className: "grow" }, ce("b", null, "Money in"), ce("small", null, moneyLine(money) + (money.on ? " · " + paid.filter(id => sel.includes(id)).length + " of " + chosen.length + " paid" : ""))), kIcon("chev", "chev"))),
-    cashUp && ce(MoneySheet, { money, setMoney, players: chosen, paid, setPaid, onClose: () => { if (!payOk(money)) setMoney({ ...money, on: false }); setCashUp(false); } }));
+      ce(HouseRow, { key: "h" + group.id, rowCls: "prow ng-rules", rummy: isRummy(group), rules, setRules }),
+      MONEY_ON && ce(MoneyRow, { key: "m" + group.id, rowCls: "prow ng-rules", money, setMoney, players: chosen, paid, setPaid })));
 }
 function KSw({ on, onChange, label }) {
   return ce("button", { type: "button", className: "ksw", role: "switch", "aria-checked": !!on, "aria-label": label, onClick: () => { haptic(6); onChange(!on); } }, ce("span", { "aria-hidden": true }, on ? "ON" : "OFF"), ce("i"));
@@ -3143,12 +3137,7 @@ function AiKeyCard({ open, onSaved, onRemoved, cta, brief, formId }) {
   return ce("p", { className: "lc-own" }, "It needs a one-time setup. ", ce("button", { className: "link", onClick: () => setShow(true) }, "Set up the scanner"));
 }
 // This game's house rules, to check or change. Changes count from now on.
-function HouseSheet({ onClose, rules, setRules, note, rummy, locked }) {
-  return ce(KSheet, { title: "House rules", onClose, cls: "hr-sheet", foot: ce("button", { className: "kb", onClick: onClose }, "Done") },
-    ce(rummy ? RummyRules : KHouseRules, { rules, locked, up: (k, v) => setRules(x => ({ ...x, [k]: v })) }),
-    ce("p", { className: "fine" }, note || "Changes apply to this game from now on, and to this table's next games."));
-}
-function GameMenu({ onClose, game, group, onFinish, onNoResult, onEnd, onSettings, onPlayers, onHouse, onFix, onLook, onMoney }) {
+function GameMenu({ onClose, game, group, onFinish, onNoResult, onEnd, onSettings, onPlayers, setRules, rulesLocked, onFix, onLook, money }) {
   const win = lowWins(game) ? "Lowest" : "Highest", target = isRummy(game) && game.rules.ends !== "stop";
   const ROUNDS = isRummy(game) ? Array(game.round + 1).fill({}) : roundsOf(game), done = ROUNDS.filter((_, i) => roundDone(game, i)).length;
   const fixable = ROUNDS.map((_, i) => i).filter(i => i !== game.round && roundDone(game, i));
@@ -3165,8 +3154,8 @@ function GameMenu({ onClose, game, group, onFinish, onNoResult, onEnd, onSetting
       done > 0 && row("scores", "Scores so far", "Every round on one sheet, and fixing a score", () => setPicking(x => !x), { "aria-expanded": picking }),
       picking && ce("div", { className: "gm-sheetin" }, ce(ScoreSheet, { game, pl: plOf(group, game), onRound: onFix, fixable, plain: true }),
         fixable.length > 0 && ce("p", { className: "fine" }, "Tap a round's number to fix its scores.")),
-      row("dealerschoice", "House rules", isRummy(game) ? rmShort(game.rules) : rulesShort(game.rules), onHouse),
-      MONEY_ON && onMoney && row("fullcabinet", "Money in", hasMoney(game) ? cash(game.money, potOf(game)) + " in the pot" : "Off", onMoney),
+      ce(HouseRow, { rowCls: "gm-row", rummy: isRummy(game), rules: game.rules, setRules, locked: rulesLocked }),
+      MONEY_ON && money && (!money.locked || hasMoney(game)) && ce(MoneyRow, { ...money, rowCls: "gm-row" }),
       !isRummy(game) && ce(ScannerRow),
       onSettings && row("settings", "Settings", "Text size, sounds and seeing", onSettings)),
     ce("div", { className: "gm-list gm-end" },
@@ -3787,26 +3776,49 @@ function PastGames({ games, group, go }) {
 const moneyLine = m => m.on ? cash(m, m.buyIn) + " each · " + (m.pay.length === 1 ? "winner takes the pot" : "pays the top " + m.pay.length) : "Off";
 const payOk = m => !m.on || (m.buyIn > 0 && m.pay.reduce((a, b) => a + b, 0) === 100 && m.pay.every(x => x > 0));
 // Setting it up: before a game it's all open; once round 1 is saved only who has paid can change.
-function MoneySheet({ money, setMoney, players, paid, setPaid, locked, onClose, left, refunded, onRefund, pot }) {
-  const [amt, setAmt] = useState(money.buyIn % 100 ? (money.buyIn / 100).toFixed(2) : String(money.buyIn / 100)), up = (k, v) => setMoney({ ...money, [k]: v }), sum = money.pay.reduce((a, b) => a + b, 0), n = pot ? paid.length : (players || []).filter(p => paid.includes(p.id)).length;
-  return ce(KSheet, { title: "Money in", onClose, cls: "hr-sheet rm-money", foot: ce("button", { className: "kb", disabled: !payOk(money), onClick: onClose }, "Done") },
-    ce("div", { className: "hr-list" }, !locked && ce("div", { className: "prow hr-row hr-sw" }, ce("span", { className: "grow" }, ce("b", null, "Money in"), ce("small", null, "Everyone puts in the same amount, and the app keeps the record.")), ce(KSw, { on: money.on, onChange: v => up("on", v), label: "Money in" })),
-    money.on && ce(Fragment, null,
-      ce("p", { className: "fine" }, "This app only keeps a record. It never holds or moves money. Rules on playing for money vary by place, so check yours."),
-      locked ? ce("p", { className: "rm-lock" }, ce("b", null, moneyLine(money)), ". Set when the game began.") : ce(Fragment, null,
-        ce("div", { className: "prow hr-row hr-step" }, ce("span", { className: "grow" }, ce("b", null, "Each player puts in")), ce("span", { className: "rm-amt" }, money.cur, ce("input", { className: "rm-num", inputMode: "decimal", maxLength: 8, value: amt, "aria-label": "Each player puts in", onFocus: e => e.target.select(),
-          onChange: e => { const v = e.target.value.replace(",", ".").replace(/[^\d.]/g, ""); setAmt(v); const c = Math.round(parseFloat(v) * 100); up("buyIn", /^\d{0,5}(\.\d{0,2})?$/.test(v) && c > 0 ? c : 0); } }))),
-        money.buyIn <= 0 && ce("p", { className: "dupe", role: "status" }, "Type an amount, like 20 or 2.50."),
-        ce("div", { className: "prow hr-row" }, ce("b", null, "Currency"), ce(KSeg, { label: "Currency", value: money.cur, onChange: v => up("cur", v), options: [["$", "$"], ["£", "£"], ["€", "€"], ["", "None"]] })),
+// What the switch opens, on the page it's on: the amount and who has paid. Currency, payout and showing it are behind one line.
+function MoneyFields({ money, setMoney, players, paid, setPaid, locked, left, refunded, onRefund, pot }) {
+  const [amt, setAmt] = useState(!money.buyIn ? "" : money.buyIn % 100 ? (money.buyIn / 100).toFixed(2) : String(money.buyIn / 100)), [more, setMore] = useState(false), up = (k, v) => setMoney({ ...money, [k]: v }), sum = money.pay.reduce((a, b) => a + b, 0), n = players.filter(p => paid.includes(p.id)).length;
+  const bad = money.pay.length > 1 && sum !== 100, all = ce(Fragment, null, !locked && ce(Fragment, null, ce("div", { className: "prow hr-row" }, ce("b", null, "Currency"), ce(KSeg, { label: "Currency", value: money.cur, onChange: v => up("cur", v), options: [["$", "$"], ["£", "£"], ["€", "€"], ["", "None"]] })),
         ce("div", { className: "prow hr-row" }, ce("b", null, "Who it pays"), ce(KSeg, { label: "Who it pays", value: money.pay.length, onChange: k => up("pay", k === 1 ? [100] : k === 2 ? [70, 30] : [50, 30, 20]), options: [[1, "Winner"], [2, "Top 2"], [3, "Top 3"]] }),
           money.pay.length > 1 && ce("span", { className: "rm-pct" }, money.pay.map((x, i) => ce("label", { key: money.pay.length + "." + i }, ["1st", "2nd", "3rd"][i], ce(NumIn, { value: x, max: 100, label: ["First", "Second", "Third"][i] + " place, percent", onChange: v => up("pay", money.pay.map((y, j) => j === i ? v : y)) }), "%")))),
         money.pay.length > 1 && sum !== 100 && ce("p", { className: "dupe", role: "status" }, "The shares add up to " + sum + "%. They need to make 100%.")),
-        ce("div", { className: "prow hr-row hr-sw" }, ce("span", { className: "grow" }, ce("b", null, "Show money"), ce("small", null, "On the results picture and the Play screen")), ce(KSw, { on: money.show, onChange: v => up("show", v), label: "Show money" })),
-      ce("h3", { className: "sub rm-sub" }, "Who's paid"), ce("div", { className: "lr-seats" }, (players || []).map(p => { const on = paid.includes(p.id), ref = (refunded || {})[p.id], gone = (left || []).includes(p.id);
+        ce("div", { className: "prow hr-row hr-sw" }, ce("span", { className: "grow" }, ce("b", null, "Show money"), ce("small", null, "On the results picture and the Play screen")), ce(KSw, { on: money.show, onChange: v => up("show", v), label: "Show money" })));
+  return ce("div", { className: "hr-list rm-fields" },
+    locked ? ce("p", { className: "rm-lock" }, ce("b", null, moneyLine(money)), ". Set when the game began.") : ce(Fragment, null, ce("div", { className: "prow hr-row hr-step" }, ce("span", { className: "grow" }, ce("b", null, "Each player puts in")), ce("span", { className: "rm-amt" }, money.cur, ce("input", { className: "rm-num", inputMode: "decimal", maxLength: 8, value: amt, "aria-label": "Each player puts in", onFocus: e => e.target.select(),
+          onChange: e => { const v = e.target.value.replace(",", ".").replace(/[^\d.]/g, ""); setAmt(v); const c = Math.round(parseFloat(v) * 100); up("buyIn", /^\d{0,5}(\.\d{0,2})?$/.test(v) && c > 0 ? c : 0); } }))),
+        money.buyIn <= 0 && ce("p", { className: "dupe", role: "status" }, "Type an amount, like 20 or 2.50.")),
+    players.length > 0 && ce(Fragment, null, ce("h3", { className: "sub rm-sub" }, "Who's paid"), ce("div", { className: "lr-seats" }, (players || []).map(p => { const on = paid.includes(p.id), ref = (refunded || {})[p.id], gone = (left || []).includes(p.id);
         return ce("div", { key: p.id, className: "prow" }, ce(Tok, { p }), ce("span", { className: "grow" }, ce("b", null, p.name), ce("small", null, ref ? "Refunded, out of the pot" : gone ? "Left the game" : on ? "In the pot" : "Owes " + cash(money, money.buyIn))),
           gone && onRefund && ce("button", { className: "qp", onClick: () => onRefund(p.id, !ref) }, ref ? "Put back" : "Refund"), !ref && ce("button", { className: "qp" + (on ? " on" : ""), "aria-pressed": on, "aria-label": p.name + " has paid", onClick: () => { haptic(6); setPaid(on ? paid.filter(x => x !== p.id) : [...paid, p.id]); } }, on ? "Paid ✓" : "Not paid")); })),
-      ce("p", { className: "rm-potline", role: "status" }, ce("b", null, cash(money, pot != null ? pot : n * money.buyIn)), " in the pot"),
-      !locked && players && n < players.length && ce("button", { className: "link ink", onClick: () => { haptic(8); setPaid(players.map(p => p.id)); } }, "Everyone's paid"))));
+      ce("div", { className: "rm-potline" }, ce("span", { role: "status" }, ce("b", null, cash(money, pot != null ? pot : n * money.buyIn)), " in the pot"),
+        !locked && n < players.length && ce("button", { type: "button", className: "link ink", onClick: () => { haptic(8); setPaid(players.map(p => p.id)); } }, "Everyone's paid"))),
+    ce("button", { type: "button", className: "prow ng-rules rm-more", "aria-expanded": more || bad, onClick: () => setMore(!more) }, ce("span", { className: "grow" }, ce("b", null, "Payout and display"), ce("small", null, (money.pay.length === 1 ? "Winner takes the pot" : "Pays the top " + money.pay.length) + " · " + (money.show ? "money shown" : "money hidden"))), kIcon("chev", "chev" + (more || bad ? " open" : ""))),
+    (more || bad) && all,
+    ce("p", { className: "fine" }, "This app only keeps a record. It never holds or moves money. Rules on playing for money vary by place, so check yours."));
+}
+// House rules and Money in behave the same wherever they sit: a row, and what it holds unfolds right under it, never on another sheet.
+function FoldRow({ art, title, sub, rowCls, sw, children }) {
+  const [open, setOpen] = useState(false), box = useRef(null), on = sw ? sw.on : open, was = useRef(on), inner = ce(Fragment, null, ce("img", { src: "art/icons/" + art + ".webp", alt: "" }), ce("span", { className: "grow gm-t" }, ce("b", null, title), ce("small", null, sub)));
+  // Opened low on the screen, the row comes up so what it holds can be seen.
+  useEffect(() => {
+    if (on && !was.current && box.current.getBoundingClientRect().top > innerHeight * .4) box.current.scrollIntoView({ block: "start", behavior: document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    was.current = on;
+  }, [on]);
+  return ce("div", { className: "rm-fold", ref: box }, sw ? ce("div", { className: rowCls + " rm-swrow" }, inner, ce(KSw, { on: sw.on, label: title, onChange: sw.set }))
+      : ce("button", { type: "button", className: rowCls, "aria-expanded": open, onClick: () => { haptic(6); setOpen(!open); } }, inner, kIcon("chev", "chev" + (open ? " open" : ""))),
+    on && ce("div", { className: "rm-unfold" }, children()));
+}
+const HouseRow = ({ rummy, rules, setRules, locked, rowCls, art }) => ce(FoldRow, { art: art || "dealerschoice", title: "House rules", sub: rummy ? rmShort(rules) : rulesShort(rules), rowCls }, () => ce(rummy ? RummyRules : KHouseRules, { rules, locked, up: (k, v) => setRules(x => ({ ...x, [k]: v })) }));
+// Money in is a switch until the first round is saved; after that it can only be looked at and ticked off.
+function MoneyRow({ rowCls, ...x }) {
+  const m = x.money;
+  return ce(FoldRow, { art: "fullcabinet", title: "Money in", rowCls, sub: x.locked ? cash(m, x.pot) + " in the pot" : m.on ? "Everyone puts in the same amount" : "Keep track of a pot",
+    sw: x.locked ? null : { on: m.on, set: v => x.setMoney({ ...m, on: v, buyIn: m.buyIn || MONEY_OFF.buyIn }) } }, () => ce(MoneyFields, x));
+}
+// The pot, from the round screen: who has paid, and what was agreed.
+function MoneySheet({ onClose, ...x }) {
+  return ce(KSheet, { title: "Money in", onClose, cls: "hr-sheet rm-money", foot: ce("button", { className: "kb", disabled: !payOk(x.money), onClick: onClose }, "Done") }, x.money.on && ce(MoneyFields, x));
 }
 // On Results: what the pot pays, who is up and down, and each payment ticked off as it changes hands.
 function PotResult({ game, pl, api }) {

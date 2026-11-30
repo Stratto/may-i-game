@@ -3399,7 +3399,31 @@ html.calm .ground::before, html.calm .kit.kscreen.kscore::before, html.calm .kit
 .kit .rm-pct {display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;}
 .kit .rm-pct label {display: flex; align-items: center; gap: 5px; font: 600 .95rem/1 var(--font);}
 .kit .rm-pct .rm-num {width: 58px;}
-.kit .rm-potline {margin: 8px 0; text-align: center; font: 600 1rem/1.2 var(--font);}
+.kit .rm-potline {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; margin: 4px 0; font: 600 1rem/1.2 var(--font);}
+.kit .rm-potline .link {min-height: 44px;}
+.kit .rm-swrow, .kit .rm-swrow:hover, .kit .rm-swrow:active {cursor: default; background: none; transform: none;}
+.kit .lc-hrow.rm-swrow .ksw span {flex: none;}
+.kit .rm-fields .qp {min-height: 44px;}
+/* Unfolded House rules and Money in keep the Lagoon colours whatever the table's look, and turn light on the water */
+.kit .rm-unfold {--teal-hi: #24979C; --teal-face: #177880; --teal: #136F78; --teal-lo: #0D5761; --teal-deep: #083E46; padding: 12px 4px 18px; text-align: left; animation: k-why .32s var(--out) both;}
+.kit .rm-fold {scroll-margin-top: 76px;}
+.kit .rm-fold .chev {transition: rotate .25s var(--spring);} .kit .rm-fold .chev.open {rotate: 90deg;}
+.kit .rm-fold .gm-row .chev {width: 18px; height: 18px; flex: none; color: var(--gold-lo);}
+.kit .rm-fold > .lc-hrow, .kit .rm-fold > .gm-row, .kit .rm-fold > .prow {width: 100%; box-sizing: border-box;}
+.kit.kfirst .rm-unfold {--ink: #FFF7E2; --ink2: #E9F9F4; --heart: #FFC9CF; color: var(--on-bg);}
+.kit.kfirst .rm-unfold :is(.rm-num, textarea, .ep-in, .kseg button[aria-pressed="true"], .qp.on, .ib, .rm-st button) {--ink: #0F3247; --ink2: #3D5361; color: #0F3247;}
+.kit.kfirst .rm-unfold :is(.link.ink, .hr-why, .sub, .chev) {color: #FFE7A3;}
+.kit.kfirst .rm-unfold .hr-why {text-decoration-color: rgba(255, 231, 163, .45);}
+.kit.kfirst .rm-unfold .rm-pick [role=radio] i {border-color: #FFE7A3;}
+.kit.kfirst .rm-unfold .rm-pick [aria-checked=true] i {border-width: 7px;}
+.kit.kfirst .rm-fold .lc-hrow .gm-t b {color: #FFF7E2;} .kit.kfirst .rm-fold .lc-hrow .gm-t small {color: #E9F9F4;}
+.kit.kfirst .rm-unfold .dupe {color: #FFD9A0;}
+.kit.kfirst .rm-unfold .prow + .prow {border-top: 0;}
+.kit.kfirst .rm-unfold .prow:hover, .kit.kfirst .rm-unfold .prow:active {background: none;}
+.kit.kfirst .rm-unfold .sub {margin-inline: 0; font-size: 1.14rem;}
+.kit .rm-unfold .rm-sub {margin-inline: 0;}
+@media (prefers-reduced-motion: reduce) {.kit .rm-unfold {animation: none;}}
+html.calm .kit .rm-unfold {animation: none;}
 .kit .rm-potline b {font: 800 1.6rem/1 var(--num);}
 .kit .rm-money .qp {min-height: 44px;}
 .kit .rm-lock {margin: 8px 0;}
