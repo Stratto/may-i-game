@@ -25,6 +25,10 @@ def new(br, **k):
     p.on("console", lambda m: fail("console: " + m.text) if m.type == "error" and "Failed to load" not in m.text else None)
     p.goto(URL); p.wait_for_timeout(2500); return p
 
+def demo(p, k):
+    tap(p, B(p, "Learn", exact=True), "Learn"); p.wait_for_timeout(400)
+    tap(p, p.locator(".rm-which2 button", has_text=k), k); tap(p, B(p, "See a " + k + " demo"), "demo")
+
 def count(p, keys, done="Done"):
     for k in keys: tap(p, p.get_by_role("button", name="Add " + k + ","), "key " + k)
 
@@ -49,11 +53,14 @@ with sync_playwright() as pw:
     print("picker and demos")
     p = new(br); shot(p, "r01-first"); overflow(p, "first run")
     for k in ("Rummy", "May I?"):
-        tap(p, p.get_by_role("radio", name=k), k); tap(p, B(p, "See a " + k + " demo"), "demo"); p.wait_for_timeout(600); shot(p, "r02-demo-" + ("rummy" if k == "Rummy" else "mayi")); overflow(p, k + " demo")
+        demo(p, k); p.wait_for_timeout(600); shot(p, "r02-demo-" + ("rummy" if k == "Rummy" else "mayi")); overflow(p, k + " demo")
         tap(p, p.locator(".ph-dock .kb").last, "score"); p.wait_for_timeout(400); shot(p, "r03-demo-pad-" + k[:3]); p.keyboard.press("Escape"); p.wait_for_timeout(300)
         tap(p, p.locator(".rm-demo .link"), "leave demo"); p.wait_for_timeout(400)
         a, b, _ = store(p)
         if "demo-game" in (a or "") + (b or ""): fail("demo reached the saved data")
+        want(p, "See a " + k + " demo", "leaving a demo returns to its game on Learn")
+    tap(p, B(p, "Play", exact=True), "Play"); p.wait_for_timeout(400)
+    if p.get_by_text("demo").count(): fail("a demo link is back on the start page")
     print("new Rummy table with money")
     tap(p, p.get_by_role("radio", name="Rummy"), "Rummy"); names(p, ["Ana", "Ben", "Cy"]); shot(p, "r04-first-rummy"); overflow(p, "first run Rummy")
     tap(p, B(p, "House rules"), "rules"); shot(p, "r05-rules"); overflow(p, "Rummy rules")
@@ -130,7 +137,7 @@ with sync_playwright() as pw:
     tap(p, p.locator(".ls-save"), "save"); p.wait_for_timeout(4500); shot(p, "r35-own-results"); overflow(p, "own results"); p.close()
 
     print("reopen, and changing who went out")
-    p = new(br); tap(p, p.get_by_role("radio", name="Rummy"), "pick"); tap(p, B(p, "See a Rummy demo"), "demo"); tap(p, p.locator(".ph-dock .kb").last, "score"); tap(p, B(p, "Sam went out"), "Sam undone"); tap(p, B(p, "Alex went out"), "Alex out instead")
+    p = new(br); demo(p, "Rummy"); tap(p, p.locator(".ph-dock .kb").last, "score"); tap(p, B(p, "Sam went out"), "Sam undone"); tap(p, B(p, "Alex went out"), "Alex out instead")
     if not p.locator(".ls-save").is_disabled(): fail("changing who went out left the first player's hand uncounted")
     tap(p, B(p, "Alex went out"), "Alex undone"); tap(p, B(p, "Sam went out"), "Sam out again"); tap(p, B(p, "Tap cards to count Sam"), "recount"); foot(p)
     if p.locator(".rm-hand").count(): foot(p)
@@ -140,7 +147,7 @@ with sync_playwright() as pw:
 
     print("small phone, tablet, desktop, looks")
     for w, h in ((320, 568), (820, 1180), (1280, 800)):
-        p = new(br, w=w, h=h); shot(p, "r40-first-%d" % w); overflow(p, "first %d" % w); tap(p, p.get_by_role("radio", name="Rummy"), "pick"); tap(p, B(p, "See a Rummy demo"), "demo"); p.wait_for_timeout(600); shot(p, "r41-round-%d" % w); overflow(p, "round %d" % w)
+        p = new(br, w=w, h=h); shot(p, "r40-first-%d" % w); overflow(p, "first %d" % w); demo(p, "Rummy"); p.wait_for_timeout(600); shot(p, "r41-round-%d" % w); overflow(p, "round %d" % w)
         tap(p, p.locator(".ph-dock .kb").last, "score"); p.wait_for_timeout(300); shot(p, "r42-pad-%d" % w); overflow(p, "pad %d" % w); tap(p, p.locator(".rm-sc").first, "count"); p.wait_for_timeout(300); shot(p, "r43-hand-%d" % w); overflow(p, "hand %d" % w); p.close()
     print("scores typed in one go, until we stop, a long sheet")
     p = new(br); tap(p, p.get_by_role("radio", name="Rummy"), "Rummy"); names(p, ["Mum", "Sunday", "Dad"]); tap(p, B(p, "House rules"), "rules"); tap(p, p.get_by_role("radio", name="Until we stop"), "until we stop"); shot(p, "r50-ends")

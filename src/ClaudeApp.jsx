@@ -1464,14 +1464,14 @@ function App() {
     api.set(x => ({ ...x, groups: { ...x.groups, [gid]: { id: gid, name, auto: true, ...(type === "rummy" ? { gameType: "rummy" } : {}), code: newCode(), look: dealLook(x.groups), players, createdAt: now(), updatedAt: now() } }, groupOrder: [...x.groupOrder, gid] }));
     setStartType(null); startGame(gid, players.map(p => p.id), dealer || 0, rules || DEFAULT_RULES, money, paid); };
   const onDemo = k => { setDemo(demoStore(k)); setSheet(null); haptic(8); setView({ at: "game", gameId: "demo-game" }); };
-  const leaveDemo = k => { setDemo(null); setSheet(null); setToast(null); setStartType(k || null); setView({ at: real.groupOrder.some(id => real.groups[id]) ? (k ? "newtable" : "home") : "home" }); };
+  const leaveDemo = k => { setDemo(null); setSheet(null); setToast(null); setStartType(k || null); setView(k ? { at: real.groupOrder.some(id => real.groups[id]) ? "newtable" : "home" } : { at: "learn", which: demo ? demo.demo : null }); };
   // A new face at a table, from New game's Add.
   const addToTable = (gid, name) => { const grp = s.groups[gid], used = grp.players.map(q => q.color), id = uid();
     const p = { id, name: name.slice(0, 20), color: (PEGS.find(c => !used.includes(c.k)) || PEGS[grp.players.length % 8]).k, avatar: avSeed(name, heldFaces(grp.players)) };
     api.group(gid, x => ({ ...x, players: [...x.players, p] })); haptic(10); sound("chip"); return id; };
   const open = (type, extra) => { if (type === "settings") { setSheet(null); haptic(6); return setView(v => v.at === "settings" ? v : { at: "settings", back: v }); } setSheet({ type, ...(extra || {}) }); };
   const close = () => setSheet(null);
-  const go = v => { haptic(6); if (demo && !("gameId" in v)) return leaveDemo(); setView(v); };
+  const go = v => { haptic(6); if (demo && !("gameId" in v)) { leaveDemo(); if (v.at === "group") return; } setView(v); };
   // The phone's Back (or a swipe back) closes the top sheet first, then steps back one screen. It never leaves a game.
   const backRef = useRef(null), backTold = useRef(false);
   backRef.current = () => {
@@ -1498,7 +1498,7 @@ function App() {
   let screen;
   const g = view.gameId && s.games[view.gameId], grp = view.groupId && s.groups[view.groupId];
   if (view.at === "group" && grp) screen = ce(GroupPage, { s, group: grp, open, go });
-  else if (view.at === "newtable") screen = ce(FirstRun, { onDeal: firstGame, go, open, sub: true, onDemo, startType, taken: Object.values(s.groups).map(x => x.name) });
+  else if (view.at === "newtable") screen = ce(FirstRun, { onDeal: firstGame, go, open, sub: true, startType, taken: Object.values(s.groups).map(x => x.name) });
   else if (view.at === "game" && g) screen = ce(isRummy(g) ? RummyRound : GameScreen, { key: g.id, s, api, game: g, open, go, wide, setToast, level: settings.level, fixAsk: view.fix != null ? view.fix + ":" + view.k : null });
   else if (view.at === "recap" && g) screen = ce(Recap, { s, game: g, go, setToast, rematch, api, onOwn: demo ? () => leaveDemo(demo.demo) : null, settings: demo ? null : settings, setSettings, onTable: patch => api.group(g.groupId, x => ({ ...x, ...patch })),
     onReopen: g.status === "done" && !Object.values(s.games).some(x => x.groupId === g.groupId && x.status === "live") ? () => {
@@ -1507,9 +1507,9 @@ function App() {
     onDelete: () => withUndo("Game deleted", () => { api.set(x => { const games = { ...x.games }; delete games[g.id]; return { ...x, games }; }); go({ at: "group", groupId: g.groupId }); }) });
   else if (view.at === "settings") screen = ce(SettingsPage, { s, settings, setSettings, go, open, setToast, tab: !view.back, onBack: () => go(view.back || { at: "home" }),
     onRestore: st => withUndo("Backup loaded", () => api.set(x => repairStore(st).store || x)) });
-  else if (view.at === "learn") screen = ce(LearnPage, { s, open, go });
+  else if (view.at === "learn") screen = ce(LearnPage, { s, onDemo, first: view.which });
   else if (view.at === "stats") screen = ce(StatsPage, { s, open, go });
-  else screen = ce(Home, { s, open, go, onFirst: firstGame, onDemo, startType });
+  else screen = ce(Home, { s, open, go, onFirst: firstGame, startType });
   const topLevel = !(view.at === "group" && grp) && !(view.at === "game" && g) && !(view.at === "recap" && g);
 
   let sheetEl = null;
@@ -1587,9 +1587,9 @@ function groupStats(s, gid) {
 }
 const ago = t => { if (!t) return ""; const d = Math.floor((now() - t) / 864e5); return d < 1 ? "today" : d === 1 ? "yesterday" : d < 7 ? d + " days ago" : new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
 function Avatars({ players, size }) { return ce("span", { className: "avs" }, players.slice(0, 4).map(p => ce(Peg, { key: p.id, color: p.color, name: p.name, av: p.avatar, size: size || 30 }))); }
-function Home({ s, open, go, onFirst, onDemo, startType }) {
+function Home({ s, open, go, onFirst, startType }) {
   const groups = s.groupOrder.map(id => s.groups[id]).filter(Boolean);
-  if (!groups.length) return ce(FirstRun, { onDeal: onFirst, go, open, onDemo, startType });
+  if (!groups.length) return ce(FirstRun, { onDeal: onFirst, go, open, startType });
   const lives = groups.map(g => ({ g, game: groupStats(s, g.id).live })).filter(x => x.game);
   const cur = lives.slice().sort((a, b) => (b.game.updatedAt || 0) - (a.game.updatedAt || 0))[0];
   const doneGames = Object.values(s.games).filter(g => g.status === "done" && s.groups[g.groupId]).sort((a, b) => b.endedAt - a.endedAt);
@@ -1740,7 +1740,7 @@ function KTabs({ at, go, sub }) {
 // Seating a table: names, and a face dealt the moment each is typed. The Play tab shows this until a table exists;
 // "New table" is the same screen with a way back. Either way it deals straight into round one.
 const FIRST_KEY = "mayi:first";
-function FirstRun({ onDeal, go, open, sub, taken, onDemo, startType }) {
+function FirstRun({ onDeal, go, open, sub, taken, startType }) {
   // Names typed so far are kept for the visit, so the guide, a reload or a wrong turn never costs them.
   const saved = useRef(null);
   if (!saved.current) { try { const v = JSON.parse(sessionStorage.getItem(FIRST_KEY) || "null"), ps = v && Array.isArray(v.players) ? v.players.filter(p => p && p.id && typeof p.name === "string").slice(0, MAX_PLAYERS) : []; saved.current = { players: ps, deal: v && ps.some(p => p.id === v.deal) ? v.deal : null, rules: v && v.rules && typeof v.rules === "object" ? v.rules : null, type: v && v.type === "rummy" ? "rummy" : "mayi", rr: v && isObj(v.rr) ? v.rr : null, money: v && isObj(v.money) ? v.money : null, paid: v && Array.isArray(v.paid) ? v.paid : [] }; } catch (e) { saved.current = { players: [], deal: null, rules: null, type: "mayi", paid: [] }; } }
@@ -1780,7 +1780,7 @@ function FirstRun({ onDeal, go, open, sub, taken, onDemo, startType }) {
       ce("div", { className: "ff-a" }, !sub && ce(HomeHero),
       ce(sub ? "h1" : "h2", { className: "lc-firsth" }, sub ? "A new table" : "Pull up a chair."),
       ce("p", { className: "lc-lede", "aria-hidden": players.length ? true : undefined }, sub ? "Everyone who plays here. The table gets its name after the first game." : null),
-      ce(GamePick, { value: type, onChange: setType, onDemo })),
+      ce(GamePick, { value: type, onChange: setType })),
       ce("div", { className: "ff-b" },
       ce("div", { className: "lc-who" },
         ce("div", { className: "lc-whoh" }, ce("h3", null, "Who's playing?"),
@@ -3430,15 +3430,16 @@ function Shelf({ sets, label, lockable }) {
 }
 
 // ── Learn tab: the same guide the book opens in a game, starting on Basics ──
-function LearnPage({ s, open, go }) {
+function LearnPage({ s, onDemo, first }) {
   const recent = Object.values(s.games).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0)), last = recent[0], lastM = recent.find(g => !isRummy(g));
   const rules = { ...DEFAULT_RULES, ...((lastM && lastM.rules) || {}) };
-  const rg = Object.values(s.games).filter(isRummy).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0], [which, setWhich] = useState(last && isRummy(last) ? "rummy" : "mayi");
+  const rg = Object.values(s.games).filter(isRummy).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0], [which, setWhich] = useState(first || (last && isRummy(last) ? "rummy" : "mayi"));
   const [tab, setTab] = useState("how");
   return ce("div", { className: "kit kscreen klearn kguide" },
     ce("header", { className: "ph-nav" }, ce("span", { className: "lbl" }, "How to play")),
     ce("main", { className: "ph-body rg-body lc-learn" }, ce("h1", { className: "vh" }, "How to play " + GAMES[which].name),
       ce("div", { className: "rg-tabs rm-which2" }, ce(KSeg, { label: "Which game", value: which, onChange: setWhich, options: [["mayi", "May I?"], ["rummy", "Rummy"]] })),
+      ce("button", { type: "button", className: "link lc-demo", onClick: () => onDemo(which) }, "See a " + GAMES[which].name + " demo"),
       which === "rummy" ? ce(RummyGuide, { rules: rg && rg.rules }) : ce(RulesBody, { tab, setTab, round: 0, rules, setRules: null, level: null, live: false })));
 }
 // The basics as seven picture cards, each one sentence. Swipe on a phone; all on the page on a tablet.
@@ -3558,13 +3559,12 @@ function TabBar({ at, go }) {
   return ce("div", { className: "kit ktabdock" }, ce(KTabs, { at, go }));
 }
 // ── Choosing the game ─────────────────────────────────────────────
-// Two cards, so nobody sits down to the wrong game. Each has a demo that's already six rounds in.
-function GamePick({ value, onChange, onDemo }) {
-  return ce("div", { className: "gp-wrap" }, ce("div", { className: "gp", role: "radiogroup", "aria-label": "What are you playing?" }, ["mayi", "rummy"].map(k => { const G = GAMES[k], on = value === k;
+// Two cards, so nobody sits down to the wrong game.
+function GamePick({ value, onChange }) {
+  return ce("div", { className: "gp", role: "radiogroup", "aria-label": "What are you playing?" }, ["mayi", "rummy"].map(k => { const G = GAMES[k], on = value === k;
     return ce("div", { key: k, className: "gp-c" + (on ? " on" : "") },
       ce("button", { type: "button", role: "radio", "aria-checked": on, className: "gp-b", onClick: () => { haptic(8); onChange(k); } },
-        ce("img", { src: "art/" + G.crest + ".webp", alt: "" }), ce("b", null, G.name), ce("small", null, G.wins), on && ce("span", { className: "gp-ok", "aria-hidden": true }, kIcon("tick"))));  })),
-    ["mayi", "rummy"].map(k => k === value && ce("button", { key: k, type: "button", className: "link gp-demo", onClick: () => onDemo(k) }, "See a " + GAMES[k].name + " demo")));
+        ce("img", { src: "art/" + G.crest + ".webp", alt: "" }), ce("b", null, G.name), ce("small", null, G.wins), on && ce("span", { className: "gp-ok", "aria-hidden": true }, kIcon("tick"))));  }));
 }
 // A game already under way, to look around in. It lives in memory only: never saved, backed up or counted.
 function demoStore(k) {
@@ -3818,13 +3818,9 @@ function MoneyFields({ money, setMoney, players, paid, setPaid, locked, left, re
 }
 // House rules and Money in behave the same wherever they sit: a row, and what it holds unfolds right under it, never on another sheet.
 function FoldRow({ art, title, sub, rowCls, sw, children }) {
-  const [open, setOpen] = useState(false), box = useRef(null), on = sw ? sw.on : open, was = useRef(on), inner = ce(Fragment, null, ce("img", { src: "art/icons/" + art + ".webp", alt: "" }), ce("span", { className: "grow gm-t" }, ce("b", null, title), ce("small", null, sub)));
-  // Opened low on the screen, the row comes up so what it holds can be seen.
-  useEffect(() => {
-    if (on && !was.current && box.current.getBoundingClientRect().top > innerHeight * .4) box.current.scrollIntoView({ block: "start", behavior: document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    was.current = on;
-  }, [on]);
-  return ce("div", { className: "rm-fold", ref: box }, sw ? ce("div", { className: rowCls + " rm-swrow" }, inner, ce(KSw, { on: sw.on, label: title, onChange: sw.set }))
+  const [open, setOpen] = useState(false), on = sw ? sw.on : open, inner = ce(Fragment, null, ce("img", { src: "art/icons/" + art + ".webp", alt: "" }), ce("span", { className: "grow gm-t" }, ce("b", null, title), ce("small", null, sub)));
+  // Nothing moves when it opens: the row stays under the finger and the tile only grows downward (owner, 30 Nov).
+  return ce("div", { className: "rm-fold" + (on ? " open" : "") }, sw ? ce("div", { className: rowCls + " rm-swrow" }, inner, ce(KSw, { on: sw.on, label: title, onChange: sw.set }))
       : ce("button", { type: "button", className: rowCls, "aria-expanded": open, onClick: () => { haptic(6); setOpen(!open); } }, inner, kIcon("chev", "chev" + (open ? " open" : ""))),
     on && ce("div", { className: "rm-unfold" }, children()));
 }
@@ -3832,7 +3828,7 @@ const HouseRow = ({ rummy, rules, setRules, locked, rowCls, art }) => ce(FoldRow
 // Money in is a switch until the first round is saved; after that it can only be looked at and ticked off.
 function MoneyRow({ rowCls, ...x }) {
   const m = x.money;
-  return ce(FoldRow, { art: "fullcabinet", title: "Money in", rowCls, sub: x.locked ? cash(m, x.pot) + " in the pot" : m.on ? "Everyone puts in the same amount" : "Keep track of a pot",
+  return ce(FoldRow, { art: "fullcabinet", title: "Money in", rowCls, sub: x.locked ? cash(m, x.pot) + " in the pot" : "Keep track of a pot",
     sw: x.locked ? null : { on: m.on, set: v => x.setMoney({ ...m, on: v, buyIn: m.buyIn || MONEY_OFF.buyIn }) } }, () => ce(MoneyFields, x));
 }
 // The pot, from the round screen: who has paid, and what was agreed.

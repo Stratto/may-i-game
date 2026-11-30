@@ -529,7 +529,6 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIn
 .kit .pf-cab:active {background: rgba(168, 111, 27, .09);}
 @media (hover: hover) and (pointer: fine) {
 .kit .pf-cab:hover {background: rgba(255, 255, 255, .62);}
-.kit .pf-cab:hover .chev {translate: 3px 0;}
 }
 .kit .pf-cab-h {display: flex; align-items: center; gap: 10px;}
 .kit .pf-cab-h b {display: block; font: 800 1.1rem/1.1 var(--display);}
@@ -891,7 +890,6 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIn
 .kit .kb:not(:disabled):hover {filter: brightness(1.07);}
 .kit .ib:not(:disabled):hover {filter: brightness(1.1);}
 .kit .ib[aria-label="Close"]:hover svg {rotate: 90deg;}
-.kit .ib[aria-label="Back"]:hover svg {translate: -3px 0;}
 .kit .ib[aria-label="Settings"]:hover svg {rotate: 60deg;}
 .kit .ib[aria-label^="Share"]:hover svg {translate: 0 -3px;}
 .kit .ib[aria-label^="More"]:not(:disabled):hover svg, .kit .ib[aria-label^="Fewer"]:not(:disabled):hover svg {scale: 1.15;}
@@ -902,7 +900,6 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIn
 .kit .link:hover {text-decoration-color: currentColor;}
 .kit .prow:hover {background: rgba(255, 233, 166, .05);}
 .kit .ksheet .prow:hover {background: rgba(168, 111, 27, .05);}
-.kit .prow:hover .chev {translate: 4px 0;}
 .kit .choice:hover img {translate: 0 -4px; rotate: -5deg;}
 .kit .blk:hover .avs .av:nth-child(2) {translate: 4px 0;}
 .kit .blk:hover .avs .av:nth-child(3) {translate: 8px 0;}
@@ -2925,7 +2922,6 @@ html.calm .kit.kscreen.kscore::before, html.calm .kit.kscreen.kbetween::before, 
 .kit .lc-resume { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px 2px 18px; border-radius: 999px; border: 2px solid transparent; color: var(--ink); font: 700 1.05rem/1 var(--display);
   background: linear-gradient(180deg, var(--paper-hi) 0%, var(--paper) 58%, var(--paper-lo) 100%) padding-box, var(--rim) border-box; box-shadow: inset 0 -2.5px 0 #D9BE86, inset 0 1.5px 0 #fff; }
 .kit .lc-resume .chev { width: 16px; height: 16px; color: var(--gold-deep); transition: translate .32s var(--out); }
-.kit .lc-now2:hover .lc-resume .chev { translate: 3px 0; }
 /* The fan behind the crest: four cards on one arc from one pivot, a little below the crest's centre. The inner pair show their top edge, the outer pair a little more. --cs is the crest's size (1 = 212px). */
 .kit .lc-fan { top: calc(6px + 156.5px * var(--cs, 1)); scale: var(--cs, 1); translate: none; transform-origin: 50% 0; }
 .kit .lc-fan > div { top: -167px; transform-origin: 50% 167px; }
@@ -2983,7 +2979,6 @@ html.calm .kit.kscreen.kscore::before, html.calm .kit.kscreen.kbetween::before, 
 .kit .lc-mo-t b { font: 800 1.4rem/1.1 var(--display); color: #FFE7A3; text-wrap: balance; }
 .kit .lc-mo-t small { color: var(--on-bg2); font-size: .95rem; }
 .kit .lc-moment .chev { flex: none; width: 18px; height: 18px; color: #FFE7A3; transition: translate .32s var(--out); }
-.kit .lc-moment:hover .chev { translate: 3px 0; }
 @media (min-width: 768px) { .kit .lc-mo-art { width: 104px; margin-top: 30px; } .kit .lc-mo-crown { width: 58px; top: -32px; } .kit .lc-mo-t b { font-size: 2rem; } .kit .lc-mo-t small { font-size: 1.2rem; } .kit .lc-brand .lc-mark { width: 52px; height: 52px; } }
 
 
@@ -3276,7 +3271,7 @@ html.calm .ground::before, html.calm .kit.kscreen.kscore::before, html.calm .kit
 .kit .gp-c.on .gp-b small {color: var(--ink2);}
 .kit .gp-ok {position: absolute; top: -8px; right: -6px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: #FFF7E2; background: var(--teal); border: 2px solid var(--gold);}
 .kit .gp-ok svg {width: 13px; height: 13px;}
-.kit .gp-demo {min-height: 44px; padding: 0 12px;}
+.kit .lc-demo {justify-self: center; align-self: center; min-height: 44px; padding: 0 12px;}
 @media (max-width: 359px) {.kit .gp-b {grid-template-columns: 1fr; justify-items: center; text-align: center;} .kit .gp-b img {display: none;}}
 .kit .rm-crest {width: 132px; justify-self: center; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .4));}
 .kit .rm-tag {width: 34px; height: 34px; object-fit: contain; flex: none;}
@@ -3409,7 +3404,6 @@ html.calm .ground::before, html.calm .kit.kscreen.kscore::before, html.calm .kit
 .kit .ss-rmh td i {font-style: normal; color: #8A5A0C; margin-left: 3px; font-size: .9em;}
 .kit .ss-rmh .ss-wons i {margin: 0 3px 0 0;}
 /* Design pass, 29 Nov: the start, page bars, headings, empty pages */
-.kit .gp-wrap {display: grid; justify-items: center; gap: 2px; width: 100%;}
 .kit .ff-a, .kit .ff-b {display: grid; gap: 14px; width: 100%; min-width: 0; justify-items: stretch;}
 .kit .ff-a {justify-items: center;} .kit.ksub .ff-a {justify-items: start;}
 @media (min-width: 1100px) and (min-height: 600px) {
@@ -3473,9 +3467,16 @@ html.calm .ground::before, html.calm .kit.kscreen.kscore::before, html.calm .kit
 }
 @media (max-width: 699px) {body:has(.rm-demo) .kit.kresults .ph-nav {margin-bottom: 34px;} body:has(.kresults) .kit.rm-demo {left: 76px; right: 128px;}}
 .kit .lc-set {grid-template-columns: minmax(0, 1fr);} @media (max-width: 360px) {.kit .ex-pair > * {min-width: 0; padding-inline: 8px;} .kit .lc-set .ex-pair {grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px;}}
+/* House rules and Money in are tiles, made like the game choices above them, open or closed. Same edge, same padding, so opening one moves nothing in its row; it only grows downward (owner, 30 Nov). */
+.kit.kfirst .rm-fold {box-sizing: border-box; width: 100%; border: 2px solid rgba(255, 233, 166, .3); border-radius: 18px; background: rgba(3, 38, 46, .42);}
+.kit.kfirst .rm-fold.open {border-color: var(--gold);}
+.kit.kfirst .rm-fold > .lc-hrow, .kit.kfirst .rm-fold > .lc-hrow:is(:hover, :active) {margin: 0; min-height: 84px; padding: 8px 12px 8px 10px; gap: 12px; border-radius: 16px; background: none; transform: none;}
+.kit.kfirst .rm-fold > .rm-unfold {padding: 4px 12px 14px;}
+@media (hover: hover) {.kit.kfirst .rm-fold:not(.open):hover {border-color: rgba(255, 233, 166, .55);}}
+@media (max-width: 480px) {.kit.kfirst .rm-unfold .kseg button, .kit.kfirst .rm-unfold .kseg button span {white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; padding-inline: 2px;} .kit.kfirst .rm-unfold .kseg button {font-size: .9rem;}}
+html.hicon .kit.kfirst .rm-fold {background: #02161B; border-color: rgba(255, 255, 255, .5);} html.hicon .kit.kfirst .rm-fold.open {border-color: var(--gold);}
 /* Unfolded House rules and Money in keep the Lagoon colours whatever the table's look, and turn light on the water */
 .kit .rm-unfold {--teal-hi: #24979C; --teal-face: #177880; --teal: #136F78; --teal-lo: #0D5761; --teal-deep: #083E46; padding: 12px 4px 18px; text-align: left; animation: k-why .32s var(--out) both;}
-.kit .rm-fold {scroll-margin-top: 76px;}
 .kit .rm-fold .chev {transition: rotate .25s var(--spring);} .kit .rm-fold .chev.open {rotate: 90deg;}
 .kit .rm-fold .gm-row .chev {width: 18px; height: 18px; flex: none; color: var(--gold-lo);}
 .kit .rm-fold > .lc-hrow, .kit .rm-fold > .gm-row, .kit .rm-fold > .prow {width: 100%; box-sizing: border-box;}
