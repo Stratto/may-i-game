@@ -94,7 +94,7 @@ Three faces from Google Fonts plus the system face. **Fraunces** (`--display`, 6
 - **Player editor:** rows with a 46px avatar wearing a teal hanger badge (opens the dressing room), the name on a dotted line that turns into a rimmed field when focused, and a cream round bin. The add row is a dashed circle, "Add a player" and an Add pill. New table names use a labelled field with a soft rim.
 - **Settings (24 Nov):**
   - Section headings are gold at 1.55rem; row titles use the text face, so the two never look alike.
-  - The tip is one ruby row at the top that opens the tip card in a sheet.
+  - The tip is one ruby row at the top that opens Ko-fi straight away; the amount is chosen there (owner, 29 Nov). No amounts in the app, as Ko-fi can't receive them.
   - The card scanner row only says whether it's on, with Remove. It's turned on from Table settings, the game menu (`ScannerRow`) or the score pad's Photo tab, which has one button: "Turn on the scanner", then Count or Use.
   - Sunlight contrast and Never colour alone each show an Off and On example, with the one in use ringed. Sunlight contrast gives white text, a darker table, no pattern or lights, and heavier small text.
   - No font credits.

@@ -3228,7 +3228,6 @@ function RulesSheet({ onClose, round, rules, setRules, level, onLevel, initialTa
       : ce(RulesBody, { tab, setTab, round: rules.contracts ? 0 : round, rules, setRules, level, onLevel, live }), ce(TableRules, { lines: remLines("mayi", rules), notes: rules.notes })));
 }
 // A full-screen page over everything, for reading: the Round guide and the cabinet. Back closes it.
-const TIP_AMOUNTS = ["1", "3", "5"];
 // One file with every table, game, award and setting on this phone.
 // `store` is the app's own copy when the phone couldn't save it.
 function downloadBackup(store) {
@@ -3260,8 +3259,7 @@ function SettingsPage({ s, settings, setSettings, onBack, go, open, onRestore, s
   const up = (k, v) => setSettings(x => ({ ...x, [k]: v }));
   const sw = (k, t, d, def) => ce("div", { className: "prow" }, ce("span", { className: "grow" }, ce("b", null, t), ce("small", null, d)),
     ce(KSw, { on: settings[k] === undefined ? !!def : !!settings[k], onChange: v => up(k, v), label: t }));
-  const [tipOpen, setTipOpen] = useState(false), [tip, setTip] = useState("3"), [other, setOther] = useState(""), [bk, setBk] = useState(null), fileRef = useRef(null);
-  const amount = tip === "other" ? (/^\d{1,3}(\.\d{1,2})?$/.test(other.trim()) && +other >= 1 && +other <= 200 ? String(+other) : "") : tip;
+  const [bk, setBk] = useState(null), fileRef = useRef(null);
   const toast = t => setToast && setToast(t);
   const saveBackup = () => { downloadBackup(); up("backupAt", now()); toast({ text: "Backup saved", sub: "Keep the file somewhere safe" }); };
   const kept = tally(Object.values((s || loadJSON(STORE_KEY, { games: {} })).games || {}));
@@ -3275,9 +3273,9 @@ function SettingsPage({ s, settings, setSettings, onBack, go, open, onRestore, s
     ce("header", { className: "ph-nav" }, !tab && ce("button", { className: "ib", onClick: onBack, "aria-label": "Back" }, kIcon("chevl")), ce("span", { className: "lbl" }, "Settings")),
     ce("main", { className: "ph-body lc-pad lc-set" },
       ce("h1", { className: "vh" }, "Settings"),
-      // The tip, one short row near the top; the card opens in a sheet (owner, 24 Nov).
-      SUPPORT_URL && ce("button", { className: "lc-tiprow", onClick: () => { haptic(6); setTipOpen(true); } }, ce("img", { src: "art/icons/goodsport.webp", alt: "" }),
-        ce("span", { className: "grow" }, ce("b", null, "Buy the makers a cuppa"), ce("small", null, "May I? is free, with no ads")), kIcon("chev", "chev")),
+      // The tip, one short row near the top; it opens Ko-fi straight away, where the amount is chosen (owner, 29 Nov).
+      SUPPORT_URL && ce("a", { className: "lc-tiprow", href: SUPPORT_URL, target: "_blank", rel: "noopener", onClick: () => { haptic(10); up("tipped", now()); } }, ce("img", { src: "art/icons/goodsport.webp", alt: "" }),
+        ce("span", { className: "grow" }, ce("b", null, "Buy the makers a cuppa"), ce("small", null, "Opens Ko-fi. May I? is free, with no ads"), ce("span", { className: "vh" }, " (new tab)")), kIcon("chev", "chev")),
       ce("h2", { className: "lc-h" }, "Text size"),
       ce("div", { className: "kt lc-prev", style: { "--fs": 1 }, "aria-hidden": true }, ce("img", { src: "art/crown.webp", alt: "" }), ce("div", null, ce("b", null, "Rachel leads by 12"), ce("span", null, "After round 4"))),
       ce(KSeg, { label: "Text size", value: String(settings.text || 1), onChange: v => up("text", +v), options: [["1", "Standard"], ["1.18", "Large"], ["1.36", "Largest"]] }),
@@ -3315,29 +3313,7 @@ function SettingsPage({ s, settings, setSettings, onBack, go, open, onRestore, s
         : ce("div", { className: "lc-bkp" }, ce("button", { className: "kb sm cream", onClick: saveBackup }, "Save a backup"), ce("button", { className: "kb sm cream", onClick: () => fileRef.current && fileRef.current.click() }, "Load a backup")),
       ce("input", { ref: fileRef, type: "file", accept: "application/json,.json", hidden: true, onChange: pickBackup }),
       ce("h2", { className: "lc-h" }, "Card scanner"),
-      ce(SetScanner),
-      tipOpen && ce(KSheet, { title: "Support May I?", onClose: () => setTipOpen(false), cls: "tip-sheet" }, ce("div", { className: "blk ruby lc-offer lc-tip" },
-        ce("div", { className: "lc-cup", "aria-hidden": true },
-          // Steam from the kit: soft wisps rising, warped by a slow noise filter. Still under Calm.
-          ce("svg", { className: "lc-defs", width: 0, height: 0, "aria-hidden": true, focusable: false },
-            ce("filter", { id: "lcWisp", x: "-50%", y: "-20%", width: "200%", height: "140%" },
-              ce("feTurbulence", { type: "fractalNoise", baseFrequency: "0.022 0.05", numOctaves: 2, seed: 4 },
-                ce("animate", { attributeName: "baseFrequency", dur: "9s", values: "0.022 0.05;0.026 0.035;0.022 0.05", repeatCount: "indefinite" })),
-              ce("feDisplacementMap", { in: "SourceGraphic", scale: 18 }), ce("feGaussianBlur", { stdDeviation: 2.2 }))),
-          ce("span", { className: "lc-steam" }, [["-16px", "7px", "-9deg", "0s"], ["6px", "-8px", "8deg", "-1.1s"], ["-4px", "10px", "-6deg", "-2.3s"], ["16px", "-6px", "11deg", "-3.2s"], ["-10px", "-9px", "5deg", "-4.4s"]]
-            .map(([x, sx, r, d], i) => ce("i", { key: i, style: { "--x": x, "--s": sx, "--r": r, "--d": d } }))),
-          ce("img", { src: "art/icons/goodsport.webp", alt: "" }),
-          ce("span", { className: "lc-tea" }),
-          ce("img", { className: "lc-heart", src: "art/suits/heart.webp", alt: "", style: { "--x": "-86px", "--y": "26px", "--r": "-16deg" } }),
-          ce("img", { className: "lc-heart", src: "art/suits/heart.webp", alt: "", style: { "--x": "84px", "--y": "6px", "--r": "14deg" } })),
-        ce("span", null, ce("b", null, "Buy the makers a cuppa"), ce("small", null, "May I? is free, with no ads. A tip helps us keep it that way.")),
-        ce("div", { className: "lc-chips", role: "radiogroup", "aria-label": "Tip amount" },
-          TIP_AMOUNTS.map(t => ce("button", { key: t, className: "qp" + (tip === t ? " on" : ""), role: "radio", "aria-checked": tip === t, onClick: () => { haptic(6); setTip(t); } }, "£" + t)),
-          ce("button", { className: "qp" + (tip === "other" ? " on" : ""), role: "radio", "aria-checked": tip === "other", onClick: () => { haptic(6); setTip("other"); } }, "Other")),
-        tip === "other" && ce("label", { className: "lc-other" }, ce("span", null, "£"),
-          ce("input", { inputMode: "decimal", maxLength: 5, value: other, placeholder: "Any amount", "aria-label": "Tip in pounds", autoFocus: true, onChange: e => setOther(e.target.value) })),
-        ce("a", { className: "kb wide lc-tipbtn" + (amount ? "" : " off"), href: SUPPORT_URL, target: "_blank", rel: "noopener", "aria-disabled": !amount || undefined,
-          onClick: e => { if (!amount) e.preventDefault(); else { haptic(10); sound("win"); up("tipped", now()); } } }, amount ? "Tip £" + amount : tip === "other" && other.trim() ? "£1 to £200" : "Pick an amount")))));
+      ce(SetScanner)));
 }
 function KPage({ title, onClose, backLabel, cls, bodyCls, children, foot }) {
   const [closing, setClosing] = useState(false), me = useRef(null);

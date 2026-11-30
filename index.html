@@ -1345,38 +1345,8 @@ html.calm .kit .lr-news {animation: none;}
 .kit .lc-opt small {display: block; margin-top: 2px; color: var(--on-bg2); font-size: .9rem;}
 .kit .lc-set .call {margin-top: 16px;}
 .kit .lc-own.lc-left {text-align: left; margin: 0 2px;}
-.kit .lc-offer {min-height: 0; padding: 10px 16px 18px; gap: 12px; align-content: start; cursor: default; color: var(--on-bg);}
-.kit .lc-offer:active {transform: none;}
-.kit .lc-offer > span > b {font-size: 1.55rem;}
-.kit .lc-offer > span > small {margin-top: 5px; font-size: .95rem; line-height: 1.35;}
-.kit .lc-cup {position: relative; margin: 0 -16px;}
 .kit .lc-own {margin: -2px 2px 0; color: var(--on-bg2); font-size: .92rem; text-align: center; text-wrap: balance;}
 .kit .lc-own .link {min-height: 44px;}
-.kit .lc-cup {height: 176px;}
-.kit .lc-cup::before {content: ""; position: absolute; inset: 0; background: radial-gradient(46% 60% at 50% 60%, rgba(255, 214, 170, .4), transparent 72%);}
-.kit .lc-cup > img:not(.lc-heart) {position: absolute; left: 50%; bottom: 0; width: 138px; translate: -50% 0; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .45));}
-.kit .lc-defs {position: absolute; width: 0; height: 0; overflow: hidden;}
-/* The cup art is empty, so the tea is poured in code: a warm ellipse sitting in the cup's mouth, darker at the rim, with a little shine. */
-.kit .lc-tea {position: absolute; left: 50%; bottom: 89px; width: 80px; height: 13px; translate: calc(-50% - 3px) 0; border-radius: 50%;
-  background: radial-gradient(60% 70% at 42% 40%, rgba(255, 226, 170, .55), transparent 60%), radial-gradient(closest-side, #A8662B, #7A4519 70%, #5E3311);
-  box-shadow: inset 0 2px 3px rgba(40, 18, 4, .55);}
-html.calm .kit .lc-steam i {animation: none; opacity: .5; transform: translate(var(--s), -30px) scale(1.1, 1.2) rotate(var(--r));}
-.kit .lc-steam {position: absolute; left: 50%; top: -14px; width: 120px; height: 122px; translate: -50% 0; filter: url(#lcWisp); pointer-events: none;}
-.kit .lc-steam i {position: absolute; bottom: 0; left: calc(50% + var(--x)); width: 26px; height: 64px; margin-left: -13px; border-radius: 50%; opacity: 0;
-  background: radial-gradient(closest-side, rgba(255, 251, 240, .62), rgba(255, 251, 240, .22) 55%, rgba(255, 251, 240, 0));
-  animation: k-lc-rise 5.6s var(--d) cubic-bezier(.25, .6, .35, 1) infinite;}
-@keyframes k-lc-rise {0% { opacity: 0; transform: translate(0, 18px) scale(.55, .6) rotate(0deg); }
-  18% { opacity: .9; }
-  55% { opacity: .55; transform: translate(var(--s), -34px) scale(1.15, 1.25) rotate(var(--r)); }
-  100% { opacity: 0; transform: translate(calc(var(--s) * -1.4), -78px) scale(1.8, 1.6) rotate(calc(var(--r) * -1.5)); }}
-.kit .lc-heart {position: absolute; left: calc(50% + var(--x) - 18px); top: var(--y); width: 36px; rotate: var(--r); filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .4));}
-.kit .lc-chips {display: flex; gap: 10px;}
-.kit .lc-chips .qp {flex: 1; min-height: 44px; min-width: 0; padding: 0 8px; justify-content: center; font: 800 1.08rem/1 var(--display); letter-spacing: 0; text-transform: none;}
-.kit .lc-other {display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 14px; border-radius: 14px; background: rgba(255, 251, 239, .94); color: var(--ink); font: 800 1.3rem/1 var(--num);}
-.kit .lc-other[hidden] {display: none;}
-.kit .lc-other input {flex: 1; min-width: 0; border: 0; background: none; font: 800 1.3rem/1 var(--num); color: var(--ink); outline: none;}
-.kit .lc-other:focus-within {box-shadow: 0 0 0 3px #FFE39A;}
-.kit .lc-tipbtn {justify-self: stretch; margin: 2px 8px 0; width: auto;}
 .kit .lc-bkp {display: grid; grid-template-columns: 1fr 1fr; gap: 22px; width: 100%; justify-self: stretch; padding: 0 8px;}
 .kit .lc-bkp .kb {width: 100%; min-width: 0; padding: 0 10px 3px;}
 .kit .lc-hrow {display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 6px 4px; border: 0; border-radius: 16px; background: none; cursor: pointer; text-align: left; color: var(--on-bg); transition: background .15s ease, transform .12s ease;}
@@ -1387,9 +1357,6 @@ html.calm .kit .lc-steam i {animation: none; opacity: .5; transform: translate(v
 .kit .lc-hrow b {display: block; font: 800 1.12rem/1.15 var(--display);}
 .kit .lc-hrow small {display: block; margin-top: 3px; color: var(--on-bg2); font-size: .9rem;}
 .kit .lc-hrow svg {width: 18px; height: 18px; flex: none; color: #FFE7A3;}
-@media (prefers-reduced-motion: reduce) {
-.kit .lc-steam i {animation: none; opacity: .5; transform: translate(var(--s), -30px) scale(1.1, 1.2) rotate(var(--r));}
-}
 .kit .lc-learn {gap: 8px; padding-bottom: 176px;}
 .kit .lc-guides .gcard {width: 300px; align-content: start; gap: 12px;}
 .kit .lc-guides .gcard .line {font: 700 .92rem/1 var(--display); letter-spacing: 0; text-transform: none;}
@@ -2062,9 +2029,6 @@ html.scrolled .kit.kscreen > .ph-nav { background: rgba(var(--k-bar), .8); -webk
 .kit .lc-set .lc-h:first-of-type { margin-top: 4px; }
 .kit .lc-set .prow { cursor: default; }
 .kit .lc-prev b { font-size: 1.18rem; }
-.kit .lc-set .lc-offer { margin-top: 18px; }
-.kit .lc-set .lc-offer .lc-own { margin: 0; color: var(--on-bg2); }
-.kit .lc-offer .lc-own .link { min-height: 36px; }
 .kit .ak-on { display: flex; align-items: center; gap: 12px; }
 .kit .ak-on img { width: 44px; height: 44px; object-fit: contain; flex: none; }
 .kit .ak-on b { display: block; font: 800 1.05rem/1.2 var(--display); }
@@ -2076,7 +2040,6 @@ html.scrolled .kit.kscreen > .ph-nav { background: rgba(var(--k-bar), .8); -webk
 .kit .pp-key .ak-form .kfield label, .kit .pp-key .ak-form .kfield small, .kit .pp-key .lc-own { color: var(--ink2); }
 .kit .pp-key .lc-own .link { color: #7A4F0E; }
 .kit a.kb { text-decoration: none; box-sizing: border-box; }
-.kit .lc-tipbtn.off { opacity: .6; }
 .kit .lc-bkask { display: grid; gap: 12px; }
 .kit .lc-bkask p { margin: 0; color: var(--on-bg2); }
 .kit .lc-bkask p b { color: var(--on-bg); font-family: var(--display); }
@@ -2099,16 +2062,13 @@ html.pat .kit .tok::after { content: attr(data-i); position: absolute; left: -3p
 html.pat .kit .tok:not([data-i])::after { display: none; }
 html.pat .kit .ex .tok::after { display: none; }
 /* Settings: the tip as one row near the top; the card opens in a sheet. */
-.kit .lc-tiprow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin: 4px 0 6px; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px; cursor: pointer; text-align: left; color: #FFF7E2;
+.kit .lc-tiprow { display: flex; box-sizing: border-box; text-decoration: none; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin: 4px 0 6px; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px; cursor: pointer; text-align: left; color: #FFF7E2;
   background: linear-gradient(180deg, #A8263E, #7E1730); box-shadow: inset 0 0 0 1.5px rgba(255, 220, 160, .45), 0 8px 16px -10px rgba(0, 0, 0, .6); transition: scale .12s ease; }
 .kit .lc-tiprow:active { scale: .98; }
 .kit .lc-tiprow img { width: 50px; height: 50px; object-fit: contain; flex: none; }
 .kit .lc-tiprow b { display: block; font: 800 1.1rem/1.2 var(--display); }
 .kit .lc-tiprow small { display: block; font-size: .88rem; color: rgba(255, 240, 225, .82); }
 .kit .lc-tiprow .chev { width: 18px; height: 18px; color: #FFE7A3; flex: none; }
-.kit .tip-sheet .lc-tip { margin: 0; }
-.kit .tip-sheet .lc-tip .qp { color: #FFF7E2; background: rgba(60, 0, 18, .35); border-color: rgba(255, 220, 160, .5); }
-.kit .tip-sheet .lc-tip .qp.on { color: var(--ink); background: linear-gradient(180deg, var(--paper-hi), var(--paper-lo)); border-color: var(--gold); }
 .kit .gm-scan { padding: 4px 4px 10px; }
 .kit .gm-chev.open { rotate: 90deg; }
 /* Settings: section headings stand above the rows (gold, larger); row titles drop to the text face. */
@@ -3512,6 +3472,7 @@ html.calm .ground::before, html.calm .kit.kscreen.kscore::before, html.calm .kit
   .kit.krummy .lr-rn {display: none;} .kit.krummy .rm-main {gap: 8px;} body:has(.rm-demo) .krummy .rm-main {padding-top: 22px;}
 }
 @media (max-width: 699px) {body:has(.rm-demo) .kit.kresults .ph-nav {margin-bottom: 34px;} body:has(.kresults) .kit.rm-demo {left: 76px; right: 128px;}}
+.kit .lc-set {grid-template-columns: minmax(0, 1fr);} @media (max-width: 360px) {.kit .ex-pair > * {min-width: 0; padding-inline: 8px;} .kit .lc-set .ex-pair {grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px;}}
 /* Unfolded House rules and Money in keep the Lagoon colours whatever the table's look, and turn light on the water */
 .kit .rm-unfold {--teal-hi: #24979C; --teal-face: #177880; --teal: #136F78; --teal-lo: #0D5761; --teal-deep: #083E46; padding: 12px 4px 18px; text-align: left; animation: k-why .32s var(--out) both;}
 .kit .rm-fold {scroll-margin-top: 76px;}
