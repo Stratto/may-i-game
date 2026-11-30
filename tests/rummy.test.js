@@ -164,3 +164,13 @@ test("values changed half way through a count wait for the next round", () => {
   const jk = { a: { down: { cards: { JOKER: 1 } } }, b: {}, c: {} };
   assert.equal(M.rmSave(g, 1, { out: "a", piles: jk, adj: {} }).scores[1].a, 50);
 });
+
+test("one typed score stands in for both piles, minus included, before the bonus", () => {
+  const piles = { a: { net: -855 }, b: { net: 495 }, c: pile(100, 30) }, s = M.rmRound(R({ outBonus: 50 }), ["a", "b", "c"], { out: "b", piles, adj: { a: { n: 5 } } });
+  assert.deepEqual(s, { a: -850, b: 545, c: 70 });
+  assert.equal(M.rmRound(R({ floor: "round" }), ["a"], { piles, adj: {} }).a, 0);
+});
+test("hands won counts who went out", () => {
+  const g = G([[1, 2, 3], [1, 2, 3], [1, 2, 3]], { out: { 0: "a", 1: "c", 2: "a" } });
+  assert.deepEqual(["a", "b", "c"].map(id => M.rmWon(g, id)), [2, 0, 1]);
+});

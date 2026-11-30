@@ -11,7 +11,7 @@ const EXPORTS = [
   "roundDone", "totalsOf", "rankOf", "dealerIdx", "plOf", "namesOf",
   "gameAwards", "tableMoments", "AWARDS", "LIFE", "lifeAchievements", "chaseNotes", "caughtStats", "playerProfile", "groupRecords", "rankMoves",
   "mergeGame", "applyDoc", "AV_CARDS", "AV_FACES", "avSeed", "avOf", "avKept", "heldFaces", "dealFaces", "cardOfAv", "cardAvSrc", "faceProps", "avatarSrc", "addToGame", "dropFromGame",
-  "splitStore", "joinStore", "repairStore", "rmValue", "rmPile", "rmRound", "rmTotal", "rmResult", "rmSave", "rmJoin", "rmStart", "joinGame", "RUMMY_RULES", "RM_PRESETS", "winnersOf", "placesOf", "potOf", "potResult", "potOwed", "settle", "upDown", "goalName", "roundsOf", "playerProfile",
+  "splitStore", "joinStore", "repairStore", "rmValue", "rmPile", "rmRound", "rmWon", "rmTotal", "rmResult", "rmSave", "rmJoin", "rmStart", "joinGame", "RUMMY_RULES", "RM_PRESETS", "winnersOf", "placesOf", "potOf", "potResult", "potOwed", "settle", "upDown", "goalName", "roundsOf", "playerProfile",
 ];
 
 // Anything the app pokes at load time (document, matchMedia, style setters)

@@ -32,7 +32,7 @@ A scorekeeper and companion for May I?, a seven-round contract rummy game. It tr
 - Works offline on one phone or tablet, saved in localStorage. Sharing a table across phones is parked (see `docs/refine-plan.md`); players never sign in.
 - The scorekeeper needs: rules in the moment, live standings, and a game recap (shareable).
 - **Must work in sunlight:** high contrast, and scores large enough to read across the table and outdoors.
-- Undecided: how to make money. A tip link exists, but its `SUPPORT_URL` is still a placeholder. Optional paid looks packs have been floated but not decided.
+- Undecided: how to make money. A tip link goes to the owner's Ko-fi (`SUPPORT_URL`). Optional paid looks packs have been floated but not decided.
 
 ## Evidence on Hand
 No testimonials, user numbers or press exist. Don't invent any.

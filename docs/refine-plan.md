@@ -87,7 +87,7 @@ Each phase is its own thread, in this order.
 Carried over on 22 Nov from the 16 Nov play-test backlog and the rework plan, which are now deleted (both are in git history). Items that later work finished or made moot were dropped: totals on the round screen (P1), the oval seating (the round now lists players in turn order), and the Invite and Join screens (removed with the switched-off Supabase code).
 
 **Before launch**
-- **Tip jar:** `SUPPORT_URL` is a placeholder Ko-fi link. Swap in the real one.
+- **Tip jar:** done, `SUPPORT_URL` is the owner's Ko-fi.
 - **Phone Back button** leaves the app mid-flow (T2-11). Add a history entry per view and sheet, and close the top one on Back.
 - **Screen readers:** announce a saved round on Between rounds (T4-06). After "End without saving", move focus to Undo (T4-05).
 - **Real-device checks:** VoiceOver, large text, sunlight contrast and offline play on an iPhone; tablet sizes and the background glows' battery use on an iPad.

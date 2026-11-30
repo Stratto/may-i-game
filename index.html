@@ -3404,6 +3404,50 @@ html.calm .ground::before, html.calm .kit.kscreen.kscore::before, html.calm .kit
 .kit .rm-swrow, .kit .rm-swrow:hover, .kit .rm-swrow:active {cursor: default; background: none; transform: none;}
 .kit .lc-hrow.rm-swrow .ksw span {flex: none;}
 .kit .rm-fields .qp {min-height: 44px;}
+/* A hand typed as one score: Out first, then a sign, a number and the card counter on each row */
+.kit .rm-rows:not(.picked) .rm-row .ls-out {min-width: 96px;}
+.kit .rm-rows.picked .rm-row {min-height: 64px;}
+.kit .rm-rows.picked .rm-row:not(.out) .ls-out {display: none;}
+.kit .rm-rows.picked .rm-row.out {display: grid; grid-template-columns: auto 1fr auto; align-items: center; padding: 4px 0;}
+.kit .rm-row.out > .tok, .kit .rm-row.out > .rm-entry {grid-row: 1 / span 2;}
+.kit .rm-rows.picked .rm-row.out > .rm-entry {grid-column: 3;}
+.kit .rm-rows.picked .rm-row.out > .ls-out {grid-column: 2; grid-row: 2; justify-self: start; min-width: 64px; min-height: 44px;}
+.kit .rm-entry {flex: none; display: flex; align-items: center; gap: 4px;}
+.kit .rm-row .grow b {overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal;}
+.kit .rm-entry .rm-in {width: 84px; order: 0;}
+.kit .rm-entry .rm-sign {width: 44px; flex: none; height: 48px; padding: 0; border-radius: 12px; border: 1.5px solid rgba(255, 233, 166, .5); background: rgba(var(--k-panel), .4); color: #FFE7A3; font: 800 1.5rem/1 var(--num); cursor: pointer;}
+.kit .rm-entry .rm-sign.on {background: #FFE3E5; border-color: #FFE3E5; color: #9B1B30;}
+.kit .rm-entry .rm-sc.ls-cards {display: grid; place-items: center; width: 44px; min-width: 44px; height: 48px; padding: 0; border: 0; background: none; border-radius: 12px; order: 0;}
+.kit .rm-entry .rm-sc.ls-cards img {width: 28px; height: 28px; object-fit: contain;}
+.kit .rm-entry .rm-fixed {padding-right: 12px; font: 800 1.35rem/1 var(--num);}
+@media (max-width: 359px) { .kit .rm-row .tok {width: 34px; height: 34px;} .kit .rm-row {gap: 6px;} .kit .rm-entry {gap: 3px;} .kit .rm-entry .rm-in {width: 74px; font-size: 1.2rem;} .kit .rm-entry .rm-sc.ls-cards {width: 40px; min-width: 40px;} }
+.kit .rm-news {margin: 0 0 8px; text-align: center; font: 600 1rem/1.4 var(--font); color: var(--on-bg); text-wrap: balance;}
+.kit .rm-news + .rm-note {margin-top: 10px;}
+.kit .rm-won {margin-left: 8px; white-space: nowrap; font: 800 1rem/1 var(--num); color: #FFE7A3;}
+.kit .rm-won i, .kit .rm-key i {font-style: normal; margin-right: 3px; color: #FFE7A3;}
+.kit.krummy .lr-body {display: block;}
+.kit.kscreen.krummy:not(.rm-desk) .lr-body {display: block;}
+.kit.kround.krummy .lr-head {display: grid; justify-items: center; width: 100%; margin-inline: 0; padding-inline: 0; text-align: center;} .kit.kround.krummy .lr-head h1 {margin-inline: auto; width: 100%; text-align: center; box-sizing: border-box;}
+.kit .rm-main {display: flex; flex-direction: column; gap: 12px; width: 100%;}
+@media (min-width: 900px) {
+  .kit.krummy .lr-body {max-width: 620px; margin-inline: auto; box-sizing: border-box;}
+  .kit.krummy.rm-desk .lr-body:has(.rm-side) {display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: auto; grid-template-areas: none; gap: 48px; align-items: center; max-width: 1120px;}
+  .kit.krummy .lr-body > .rm-main {grid-column: 1; grid-row: 1;} .kit.krummy .lr-body > .rm-side {grid-column: 2; grid-row: 1; margin: 0; width: 100%;}
+}
+.kit .rm-key {margin: 0; text-align: center; font: 600 .88rem/1.3 var(--font); color: var(--on-bg2);}
+.kit .ss-rmh {overflow-x: auto; contain: inline-size; min-width: 0; width: 100%; box-sizing: border-box; --sheet: var(--paper-hi);}
+.kit .ss-plain.ss-rmh.ss-tall {max-height: 44vh;}
+.kit .ss-plain.ss-rmh {--sheet: #F2DFB8;}
+.kit .ss-rmh.ss-tall {max-height: min(62vh, 560px); overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 0; padding-bottom: 0;}
+.kit .ss-rmh .ss {border-collapse: separate; border-spacing: 0;}
+.kit .ss-rmh thead th {position: sticky; top: 0; z-index: 2; background: var(--sheet);}
+.kit .ss-rmh .ss-rh {position: sticky; left: 0; z-index: 1; width: 50px; background: var(--sheet);}
+.kit .ss-rmh thead .ss-rh, .kit .ss-rmh tfoot .ss-rh {z-index: 3;}
+.kit .ss-rmh tfoot th, .kit .ss-rmh tfoot td {position: sticky; bottom: 30px; height: 46px; background: var(--sheet); z-index: 2;}
+.kit .ss-rmh tfoot .ss-wons > * {bottom: 0; height: 30px; border-top: 0; padding-bottom: 4px; box-sizing: border-box;}
+.kit .ss-rmh td.ss-w {font-weight: 800;}
+.kit .ss-rmh td i {font-style: normal; color: #8A5A0C; margin-left: 3px; font-size: .9em;}
+.kit .ss-rmh .ss-wons i {margin: 0 3px 0 0;}
 /* Unfolded House rules and Money in keep the Lagoon colours whatever the table's look, and turn light on the water */
 .kit .rm-unfold {--teal-hi: #24979C; --teal-face: #177880; --teal: #136F78; --teal-lo: #0D5761; --teal-deep: #083E46; padding: 12px 4px 18px; text-align: left; animation: k-why .32s var(--out) both;}
 .kit .rm-fold {scroll-margin-top: 76px;}
