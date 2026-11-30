@@ -1570,7 +1570,7 @@ function App() {
   const railOn = desk && s.groupOrder.some(id => s.groups[id]) && !(view.at === "game" && g);
   return ce(Fragment, null, railOn ? ce("div", { className: "deskwrap" }, ce(DeskRail, { s, view, go }), ce("div", { className: "deskmain" }, screen)) : screen,
     !railOn && topLevel && (["learn", "stats"].includes(view.at) || (view.at === "settings" && !view.back)) && ce(TabBar, { at: view.at, go }), sheetEl, intro && ce(Splash, { onDone: () => setIntro(false) }),
-    demo && onTop(ce("div", { className: "kit rm-demo", role: "status" }, ce("span", null, "Demo, not saved"), ce("button", { className: "link", onClick: () => leaveDemo() }, "Leave"))),
+    demo && onTop(ce("div", { className: "kit rm-demo", role: "status" }, ce("span", null, "Demo", ce("span", { className: "nosave" }, ", not saved")), ce("button", { className: "link", onClick: () => leaveDemo() }, "Leave"))),
     toast && onTop(ce("div", { key: toast.text, className: "toast" + (toast.undo ? " has-undo" : "") + (toast.art ? " kt" : ""), role: "status" },
       toast.art && ce("img", { src: "art/" + toast.art + ".webp", alt: "" }),
       toast.sub ? ce("span", null, ce("b", null, toast.text), ce("small", null, toast.sub)) : ce("span", null, toast.text),
@@ -1612,7 +1612,7 @@ function Home({ s, open, go, onFirst, onDemo, startType }) {
             ce("span", { className: "lc-resume" }, "Resume", kIcon("chev", "chev")))); }),
       // Tables lead (owner's call, 22 Nov): a returning table finds itself first. The last game sits under the tables.
       // Tables with a game under way sit above as Playing now; the rest are "Your tables", each with a Finished stamp on its last game (owner, 24 Nov).
-      ce("div", { className: "lc-hact" }, ce("h2", { className: "lc-h" }, lives.length ? "Your tables" : groups.length === 1 ? "The table" : "Tables"),
+      ce("div", { className: "lc-hact" + (lives.length === groups.length ? " alone" : "") }, ce("h2", { className: lives.length === groups.length ? "vh" : "lc-h" }, lives.length ? "Your tables" : groups.length === 1 ? "The table" : "Tables"),
         ce("button", { className: "qp", onClick: () => go({ at: "newtable" }) }, kIcon("plus"), "New table")),
       ce("div", { className: "lc-tables" },
         groups.filter(g => !lives.some(x => x.g.id === g.id)).map((g, i) => { const st = groupStats(s, g.id), board = Object.entries(st.wins).sort((a, b) => b[1] - a[1]);
@@ -1771,16 +1771,17 @@ function FirstRun({ onDeal, go, open, sub, taken, onDemo, startType }) {
         const up = () => { li.style.transform = ""; li.classList.remove("lifting"); btn.removeEventListener("pointermove", mv); btn.removeEventListener("pointerup", up); btn.removeEventListener("pointercancel", up); moveTo(i, to); };
         btn.addEventListener("pointermove", mv); btn.addEventListener("pointerup", up); btn.addEventListener("pointercancel", up); } },
     ce("svg", { viewBox: "0 0 18 18", "aria-hidden": true }, ce("g", { fill: "currentColor" }, [[6, 4], [12, 4], [6, 9], [12, 9], [6, 14], [12, 14]].map(([x, y], k) => ce("circle", { key: k, cx: x, cy: y, r: 1.6 })))));
-  const label = two ? "Deal the first hand" : ready.length === 1 ? "Add one more name" : "Add two names to start";
+  const label = two ? "Deal the first hand" : ready.length === 1 ? "Add one more player" : "Add the players";
   const start = () => { try { sessionStorage.removeItem(FIRST_KEY); } catch (e) {} onDeal(dealTableName(taken), ready.map(({ keep, ...p }) => ({ ...p, name: p.name.trim() })), Math.max(0, ready.indexOf(dealer)), rmm ? rr : rules, type, money, paid); };
   return ce("div", { className: "kit kscreen kfirst" + (sub ? " ksub" : "") },
-    sub ? ce("header", { className: "ph-nav" }, ce("button", { className: "ib", onClick: () => go({ at: "home" }), "aria-label": "Back to home" }, kIcon("chevl")), ce("span", { className: "lbl" }, "Home"))
+    sub ? ce("header", { className: "ph-nav" }, ce("button", { className: "ib", onClick: () => go({ at: "home" }), "aria-label": "Back to Play" }, kIcon("chevl")), ce("span", { className: "lbl" }, "Play"))
       : null,
     ce("main", { className: "ph-body lc-pad lc-first" + (players.length ? " started" : "") },
-      !sub && ce(HomeHero),
+      ce("div", { className: "ff-a" }, !sub && ce(HomeHero),
       ce(sub ? "h1" : "h2", { className: "lc-firsth" }, sub ? "A new table" : "Pull up a chair."),
       ce("p", { className: "lc-lede", "aria-hidden": players.length ? true : undefined }, sub ? "Everyone who plays here. The table gets its name after the first game." : null),
-      ce(GamePick, { value: type, onChange: setType, onDemo }),
+      ce(GamePick, { value: type, onChange: setType, onDemo })),
+      ce("div", { className: "ff-b" },
       ce("div", { className: "lc-who" },
         ce("div", { className: "lc-whoh" }, ce("h3", null, "Who's playing?"),
           two && ce("button", { type: "button", className: "qp" + (rolling ? " rolling" : ""), onClick: roll, disabled: rolling }, ce(KDie, { n: dface }), rolling ? "Rolling…" : "Roll for dealer")),
@@ -1801,8 +1802,9 @@ function FirstRun({ onDeal, go, open, sub, taken, onDemo, startType }) {
         players.length > 0 && ce("p", { className: "lc-facehint" }, two ? "Drag the dots to match the seats. Tap a face to change it, or the D to pass the deal." : "Tap a face to change it.")),
       // The table's rules, agreed before the first deal as they would be at the table. The usual ones are already set.
       ce(HouseRow, { key: "h" + type, rowCls: "lc-hrow lc-rulesrow", rummy: rmm, rules: rmm ? rr : rules, setRules: rmm ? setRr : setRules }),
-      MONEY_ON && ce(MoneyRow, { rowCls: "lc-hrow lc-rulesrow", money, setMoney, players: ready, paid, setPaid })),
-    ce("div", { className: "ph-dock lc-dock-home" }, ce("button", { className: "kb", disabled: !two || rolling || !payOk(money), onClick: start }, label),
+      MONEY_ON && ce(MoneyRow, { rowCls: "lc-hrow lc-rulesrow", money, setMoney, players: ready, paid, setPaid }))),
+    ce("div", { className: "ph-dock lc-dock-home" }, two ? ce("button", { className: "kb", disabled: rolling || !payOk(money), onClick: start }, label)
+        : ce("button", { className: "kb", onMouseDown: e => e.preventDefault(), onClick: () => { haptic(6); if (draft.trim()) addName(draft); if (ref.current) ref.current.focus(); } }, label),
       ce(KTabs, { at: "home", go, sub })),
     ed && ce(AvatarSheet, { player: ed, taken: players.filter(q => q.id !== ed.id).map(q => q.color), onClose: () => setEditing(null),
       onSave: (color, avatar) => { setPlayers(players.map(p => p.id === ed.id ? { ...p, color, avatar, keep: true } : p)); setEditing(null); } }));
@@ -3110,7 +3112,7 @@ function LookPicker({ group, onLook, id }) {
   return ce("div", { className: "ts-look" }, ce("span", { className: "ts-lbl", id }, "Look"),
     ce("div", { className: "looks st-looks ts-looks", role: "radiogroup", "aria-labelledby": id }, MAPPED_LOOKS.map(k => { const T = LOOK_TILE[k], on = tableLook(group) === k;
       return ce("button", { key: k, type: "button", className: "look" + (snap === k ? " snap" : ""), role: "radio", "aria-checked": on, style: { "--c2": T.c[0], "--c3": T.c[1], "--c5": T.c[2] },
-        onAnimationEnd: () => setSnap(null), onClick: () => { if (!on) { haptic(8); setSnap(k); onLook(k); } } }, ce("img", { src: "art/" + T.art + ".webp", alt: "" }), ce("span", { className: "tick", "aria-hidden": true }, kIcon("check")), ce("b", null, LOOKS[k].name)); })));
+        onAnimationEnd: () => setSnap(null), onClick: () => { if (!on) { haptic(8); setSnap(k); onLook(k); } } }, ce("img", { src: "art/" + T.art + ".webp", alt: "" }), ce("span", { className: "tick", "aria-hidden": true }, kIcon("tick")), ce("b", null, LOOKS[k].name)); })));
 }
 // Tables wear the four enamels in turn.
 function TableSheet({ onClose, group, onRename, onLook, onDelete, onPlayers, games }) {
@@ -3219,7 +3221,7 @@ function RoundGuide({ round, level, coach, rules, live, playing }) {
 }
 function RulesSheet({ onClose, round, rules, setRules, level, onLevel, initialTab, live, backTo, game }) {
   const [tab, setTab] = useState(initialTab === "how" ? "how" : "round");
-  const back = backTo || (live ? "Back to the round" : null);
+  const back = backTo || (live ? "Back to the " + roundWord(game) : null);
   // No title beside the back arrow: the Basics and Rounds switch says where you are (owner, 24 Nov). Screen readers still hear "How to play".
   return ce(KPage, { title: "How to play", onClose, backLabel: back || "Back", foot: back, cls: "kguide", bodyCls: "rg-body" },
     isRummy(game) ? ce(RummyGuide, { rules }) : ce(Fragment, null, rules.contracts && tab === "round" ? ce(Fragment, null, ce("div", { className: "rg-tabs" }, ce(KSeg, { label: "Guide section", value: tab, onChange: setTab, options: [["how", "Basics"], ["round", "Rounds"]] })), ce(GoalList, { rules, at: round }))
@@ -3542,9 +3544,10 @@ function StatsPage({ s, open, go }) {
   return ce("div", { className: "kit kscreen kstats" },
     ce("header", { className: "ph-nav" }, ce("span", { className: "lbl" }, "Stats")),
     ce("main", { className: "ph-body st-body" }, ce("h1", { className: "vh" }, "Stats"),
-      ce("div", { className: "st-hero" }, ce("img", { src: "art/crown.webp", alt: "" }),
+      ce("div", { className: "st-hero" + (done.length ? "" : " none") }, ce("img", { src: "art/crown.webp", alt: "" }),
         ce("p", null, done.length ? stPlural(done.length, "game") + " across " + stPlural(nT, "table") + ", and " + claimed + " of " + AWARD_ORDER.length + " awards claimed"
-          : "Finish a game and the awards, records and champions show up here.")),
+          : "Finish a game and the awards, records and champions show up here."),
+        !done.length && ce("button", { className: "kb", onClick: () => { haptic(8); go({ at: "home" }); } }, "Go to Play")),
       folk.length > 0 && ce("section", { className: "st-sect" }, ce("h2", { className: "sub" }, "Players"),
         ce("ul", { className: "st-folk" }, folk.map(o => ce("li", { key: o.p.name },
           ce("button", { onClick: () => { haptic(6); open("profile", { groupId: o.g, playerId: o.id }); }, "aria-label": o.p.name + ": " + stPlural(o.wins, "win") + ", " + stPlural(o.aw, "award") + " from " + stPlural(o.games, "game") + ". Open their awards and games" },
@@ -3581,11 +3584,11 @@ function TabBar({ at, go }) {
 // ── Choosing the game ─────────────────────────────────────────────
 // Two cards, so nobody sits down to the wrong game. Each has a demo that's already six rounds in.
 function GamePick({ value, onChange, onDemo }) {
-  return ce("div", { className: "gp", role: "radiogroup", "aria-label": "What are you playing?" }, ["mayi", "rummy"].map(k => { const G = GAMES[k], on = value === k;
+  return ce("div", { className: "gp-wrap" }, ce("div", { className: "gp", role: "radiogroup", "aria-label": "What are you playing?" }, ["mayi", "rummy"].map(k => { const G = GAMES[k], on = value === k;
     return ce("div", { key: k, className: "gp-c" + (on ? " on" : "") },
       ce("button", { type: "button", role: "radio", "aria-checked": on, className: "gp-b", onClick: () => { haptic(8); onChange(k); } },
-        ce("img", { src: "art/" + G.crest + ".webp", alt: "" }), ce("b", null, G.name), ce("small", null, G.wins), on && ce("span", { className: "gp-ok", "aria-hidden": true }, kIcon("tick"))),
-      ce("button", { type: "button", className: "link gp-demo", onClick: () => onDemo(k), "aria-label": "See a " + G.name + " demo" }, "See a demo")); }));
+        ce("img", { src: "art/" + G.crest + ".webp", alt: "" }), ce("b", null, G.name), ce("small", null, G.wins), on && ce("span", { className: "gp-ok", "aria-hidden": true }, kIcon("tick"))));  })),
+    ["mayi", "rummy"].map(k => k === value && ce("button", { key: k, type: "button", className: "link gp-demo", onClick: () => onDemo(k) }, "See a " + GAMES[k].name + " demo")));
 }
 // A game already under way, to look around in. It lives in memory only: never saved, backed up or counted.
 function demoStore(k) {
@@ -3701,6 +3704,7 @@ function RummyRound({ s, api, game, open, go, wide, setToast, fixAsk, left }) {
   const sameSeats = last != null && game.players.length === Object.keys(game.scores[last]).length && game.players.every(id => id in game.scores[last]);
   const note = res.why === "tie" ? "Level at the top. One more hand decides it." : res.why === "mustOut" ? "Past the target, but you have to go out to win." : res.why === "past" ? "Two are past the target. One more hand, then the highest wins." : null;
   const drafted = game.draft && game.draft.round === game.round, n = drafted ? Object.values(game.draft.piles || {}).filter(p => p && p.done).length : 0;
+  const canUndo = last != null && undoOn && !drafted && last === game.round - 1 && sameSeats;
   const news = last != null && !drafted ? rmNews(game, last, id => pl(id).name) : null;
   return ce("div", { className: "kit kscreen kround krummy" + (wide ? " rm-desk" : "") },
     ce("header", { className: "ph-nav" }, ce("button", { className: "ib", onClick: () => go(left || { at: "group", groupId: group.id }), "aria-label": "Back to " + group.name }, kIcon("chevl")), ce("span", { className: "lbl" }, group.name), ce("span", { className: "sp" }),
@@ -3708,14 +3712,13 @@ function RummyRound({ s, api, game, open, go, wide, setToast, fixAsk, left }) {
     ce("main", { className: "ph-body lr-body" }, ce("div", { className: "rm-main" },
       ce("div", { className: "lr-head" }, ce("span", { className: "lr-rn" }, "Hand " + (game.round + 1) + (R.ends === "rounds" ? " of " + Math.max(R.rounds, game.round + 1) : "")), ce("h1", null, R.ends === "target" ? (rmLow(R) ? "Stay under " : "First to ") + fmtN(R.target) : rmLow(R) ? "Lowest wins" : "Highest wins")),
       hasMoney(game) && ce("button", { className: "rm-pot", onClick: () => open("money", { gameId: game.id }) }, ce("b", null, cash(game.money, potOf(game))), " in the pot", potOwing(game).length > 0 && ce("small", null, potOwing(game).length === 1 ? pl(potOwing(game)[0]).name + " still to pay" : potOwing(game).length + " still to pay")),
-      ce("div", { role: "status" }, news && ce("p", { className: "rm-news" }, news), note && ce("p", { className: "rm-note" }, note)),
+      ce("div", { role: "status" }, news && ce("section", { className: "lr-news rm-strip" }, ce("b", null, news.split(". ")[0].replace(/\.$/, "")), canUndo ? ce("button", { className: "link", onClick: () => { haptic(8); undo(); } }, "Undo hand " + (last + 1)) : ce("span"), ce("span", null, news.split(". ").slice(1).join(". ").replace(/\.$/, ""))), note && ce("p", { className: "rm-note" }, note)),
       ce("ol", { className: "rm-lanes" + (order.length > 5 ? " dense" : ""), "aria-label": "Players in turn order" }, order.map((id, o) => { const t = totOf(id), deal = o === order.length - 1, lr = last != null ? (game.scores[last] || {})[id] : null, w = R.ends === "target" ? Math.max(0, Math.min(100, t / R.target * 100)) : null;
         const bits = [deal ? "Deals " + R.dealt : o === 0 ? "Plays first" : null, typeof lr === "number" ? "last hand " + (lr > 0 ? "+" : "") + fmtN(lr) : null].filter(Boolean).join(" · ");
         return ce("li", { key: id }, ce("span", { className: "rm-face" }, ce(Tok, { p: pl(id) }), sole && t === best && ce("img", { src: "art/crown.webp", alt: "" })),
           ce("span", { className: "rm-mid" }, ce("b", null, pl(id).name, sole && t === best && ce("span", { className: "vh" }, ", in the lead"), rs.length > 0 && rmWon(game, id) > 0 && ce("span", { className: "rm-won" }, ce("i", { "aria-hidden": true }, "★"), rmWon(game, id), ce("span", { className: "vh" }, stPlural(rmWon(game, id), "hand").replace(/^\S+/, "") + " won"))), bits && ce("small", null, bits), w != null && ce("i", { className: "rm-bar", "aria-hidden": true }, ce("i", { style: { width: w + "%" } }))),
           ce("b", { className: "rm-tot" + (t < 0 ? " neg" : "") }, fmtN(t), ce("span", { className: "vh" }, " points"))); })),
       rs.length > 0 && ce("p", { className: "rm-key" }, ce("i", { "aria-hidden": true }, "★"), " hands won by going out"),
-      last != null && undoOn && !drafted && last === game.round - 1 && sameSeats && ce("button", { className: "link lb-center rm-undo", onClick: () => { haptic(8); undo(); } }, "Undo hand " + (last + 1)),
       R.ends === "stop" && rs.length > 0 && ce("button", { className: "link lb-center", onClick: () => { haptic(6); open("game", { gameId: game.id, finish: true }); } }, "Finish the game")),
       wide && rs.length > 0 && ce("section", { className: "lb-sheet rm-side", "aria-label": "Scores by hand" }, ce(ScoreSheet, { key: rs.length, game, pl, onRound: i => { haptic(6); setPad(i); }, fixable: rs }))),
     ce("div", { className: "ph-dock" }, res.over ? ce("button", { className: "kb", onClick: () => { haptic(8); upd(g => { const { early, ...y } = done(g); return y; }); go({ at: "recap", gameId: game.id }); } }, "Finish game") : ce("button", { className: "kb", onClick: () => { haptic(8); setPad(game.round); } }, drafted && n ? "Keep scoring · " + n + " of " + game.players.length : "Score hand " + (game.round + 1))),
@@ -3782,7 +3785,7 @@ function RummyHand({ p, rules, out, start, adj0, next, onClose, onUse, needsDown
     ce("div", { className: "plaque rm-plq", "aria-live": "polite" }, ce("b", { key: shown, className: "nudge" }, fmtN(shown)), ce("small", null, rules.scoring === "minus" ? "this hand" : pile === "left" ? "left in hand" : "laid down", a ? " · adjusted " + (a > 0 ? "+" : "") + fmtN(a) : "", out && rules.outBonus ? " · bonus " + fmtN(rules.outBonus) : "")),
     ce("div", { className: "rm-keys" + (groups.length > 9 ? " many" : "") }, groups.map(g => { const n = Object.entries(cur.cards || {}).reduce((s, [t, k]) => s + (keyOf(t) === g && cur.n == null ? k : 0), 0);
       return ce("button", { key: g.tok, className: "ck" + (g.red || g.jk ? " jk" : ""), onClick: () => add(g), "aria-label": "Add " + g.t + ", " + g.n + " points" + (n ? ". " + n + " so far" : "") }, ce("b", null, g.t), ce("small", null, g.n), n > 0 && ce("i", { "aria-hidden": true }, n)); })),
-    ce("div", { className: "rm-took" }, cur.n == null && Object.entries(cur.cards || {}).map(([t, n]) => ce("button", { key: t, className: "link ink", onClick: () => take(t), "aria-label": "Take back one " + keyOf(t).t }, keyOf(t).t + " ×" + n + " −"))),
+    ce("div", { className: "rm-took" }, cur.n == null && Object.keys(cur.cards || {}).length > 0 && ce("small", null, "Take back"), cur.n == null && Object.entries(cur.cards || {}).map(([t, n]) => ce("button", { key: t, className: "qp", onClick: () => take(t), "aria-label": "Take back one " + keyOf(t).t }, keyOf(t).t + " ×" + n))),
     ce("div", { className: "rm-type" }, ce("label", { htmlFor: "rmTyped" }, "Or type the total"),
       ce("input", { id: "rmTyped", className: "rm-num", inputMode: "numeric", maxLength: 5, value: cur.n == null ? "" : String(cur.n), placeholder: "–", onChange: e => { const v = e.target.value.replace(/\D/g, ""); put(v === "" ? { cards: {} } : { n: +v }); } })),
     ce("button", { className: "link ink rm-adjb", "aria-expanded": open, onClick: () => setOpen(!open) }, open ? "Hide adjustment" : "Adjust this score"),

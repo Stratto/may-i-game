@@ -3448,6 +3448,70 @@ html.calm .ground::before, html.calm .kit.kscreen.kscore::before, html.calm .kit
 .kit .ss-rmh td.ss-w {font-weight: 800;}
 .kit .ss-rmh td i {font-style: normal; color: #8A5A0C; margin-left: 3px; font-size: .9em;}
 .kit .ss-rmh .ss-wons i {margin: 0 3px 0 0;}
+/* Design pass, 29 Nov: the start, page bars, headings, empty pages */
+.kit .gp-wrap {display: grid; justify-items: center; gap: 2px; width: 100%;}
+.kit .ff-a, .kit .ff-b {display: grid; gap: 14px; width: 100%; min-width: 0; justify-items: stretch;}
+.kit .ff-a {justify-items: center;} .kit.ksub .ff-a {justify-items: start;}
+@media (min-width: 1100px) and (min-height: 600px) {
+  .kit.kscreen.kfirst, .kit.kscreen.kfirst .ph-dock {max-width: 1120px;}
+  .kit.kfirst .lc-first {display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 72px; align-items: start; padding-inline: 32px; max-width: 1120px;}
+  .kit.kfirst .ff-a {position: sticky; top: 72px; gap: 20px; padding-top: 24px;}
+  .kit.kfirst.ksub .ff-a {top: 84px;}
+  .kit.kfirst .ph-dock > .kb {max-width: 440px;}
+}
+/* A stepper's words run the full width under it, so they never squeeze into a thin column */
+@media (max-width: 699px) {
+  .kit .hr-row.hr-step:has(.kstep) {display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px;}
+  .kit .hr-row.hr-step:has(.kstep) > .grow {display: contents;}
+  .kit .hr-row.hr-step:has(.kstep) > .grow > small {grid-column: 1 / -1; grid-row: 2;}
+  .kit .hr-row.hr-step .kstep {grid-column: 2; grid-row: 1;}
+  .kit .hr-step .kstep b {width: 64px;}
+}
+.kit .hr-step .kstep .ib {position: relative; width: 44px; height: 44px;}
+/* A page's bar runs edge to edge, whatever the page's own width */
+@media (min-width: 700px) {
+  .kit.kscreen:not(.kresults) > .ph-nav, html.scrolled .kit.kscreen:not(.kresults) > .ph-nav {background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; isolation: isolate;}
+  .kit.kscreen:not(.kresults) > .ph-nav::before {content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw) -10px; opacity: 0; transition: opacity .2s ease; pointer-events: none; background: linear-gradient(180deg, rgba(var(--k-bar), .94) 62%, rgba(var(--k-bar), 0));}
+  html.scrolled .kit.kscreen > .ph-nav::before {opacity: 1;}
+  .deskmain {overflow-x: clip;}
+}
+.kit.kpage .kpage-in > .ph-nav {background: linear-gradient(180deg, rgba(var(--k-bar), .9) 55%, rgba(var(--k-bar), 0)); -webkit-backdrop-filter: none; backdrop-filter: none;}
+/* Section headings are one size and cream on Play, setup, tables and scores; Settings and the guide keep their gold (owner, 24 Nov) */
+.kit.ktable .lc-lastgame > .lc-h, .kit .lc-sec, .kit .lc-who h3, .kit .lb-sheet > h2, .kit.khome .lc-h {font: 800 1.35rem/1.15 var(--display); color: var(--on-bg);}
+.kit.kfirst .rm-unfold h3.sub.rm-sub, .kit.kfirst .rm-unfold .sub {margin: 12px 0 0; font: 800 1.14rem/1.2 var(--display); color: var(--on-bg);}
+.kit .rm-unfold .lr-seats {gap: 0;}
+.kit .rm-unfold .lr-seats .prow {padding-inline: 0;} .kit .rm-unfold .rm-more {padding-inline: 0;}
+.kit .rm-unfold .rm-potline {padding-inline: 0; margin-inline: 0;}
+.kit .lc-hact.alone {justify-content: center; margin-top: 4px;}
+.kit .st-hero.none {flex-direction: column; text-align: center; gap: 18px; min-height: calc(100svh - 300px); justify-content: center;}
+.kit .st-hero.none img {width: 132px; height: 132px;} .kit .st-hero.none p {max-width: 22ch; font-size: 1.45rem;} .kit .st-hero.none .kb {min-width: 220px;}
+.kit.kguide .rm-which2 .kseg, .kit.kguide .rg-tabs .kseg {width: 100%; max-width: 420px;}
+.kit.kguide .rg-tabs {width: 100%;} .kit.kguide .rg-tabs .kseg button {flex: 1;}
+.kit .rm-strip {margin: 0 0 4px;} .kit .rm-strip > b, .kit .rm-strip > span:last-child {text-wrap: balance;} .kit .rm-strip > span:last-child {padding-bottom: 4px; grid-column: 1 / -1;}
+.kit .rm-took {align-items: center; gap: 8px;} .kit .rm-took small {font: 600 .95rem/1 var(--font); color: var(--ink2);} .kit .rm-took .qp {min-height: 44px;}
+.kit.klearn.kguide .ph-nav .lbl {position: static; width: auto; height: auto; overflow: visible; clip-path: none;}
+/* Rummy's players sit in the same panels as May I?'s */
+.kit .rm-lanes {gap: 8px;}
+.kit .rm-lanes li {padding: 8px 14px 8px 10px; box-sizing: border-box; border-radius: 18px; background: rgba(3, 38, 46, .42); border: 1px solid rgba(255, 233, 166, .16); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .14);}
+.kit .rm-lanes.dense {gap: 5px;} .kit .rm-lanes.dense li {padding-block: 4px;}
+.kit .rm-face img {top: -11px;} .kit .rm-mid small {text-wrap: balance;}
+@media (max-width: 480px) {.kit.rm-demo .nosave {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;} .kit.rm-demo {padding: 0 12px; font-size: .92rem;}}
+.kit.ktabdock {background: linear-gradient(180deg, transparent, rgba(var(--k-veil), .92) 34%, rgb(var(--k-veil)) 60%);}
+.kit.kpage.kguide .kp-foot {background: linear-gradient(180deg, rgba(4, 44, 52, 0), rgba(4, 44, 52, .92) 26%, rgb(4, 44, 52) 50%);}
+@media (min-width: 700px) {.kit.krummy .rm-main {max-width: 620px; margin-inline: auto;}}
+@media (max-width: 340px) {.kit.rm-demo {padding: 0 10px; gap: 4px; font-size: .85rem;} .kit.rm-demo .link {font-size: .9rem;} .kit.ksheet .ph-dock .kb, .kit .rm-hand .kb {font-size: 1rem; padding-inline: 10px;}}
+/* A phone on its side: the main button sits beside the tabs, not on top of them, and players run in two columns */
+@media (max-height: 500px) and (min-width: 560px) {
+  .kit.kscreen.kfirst .ph-dock.lc-dock-home {flex-direction: row; align-items: center; gap: 14px; max-width: none; padding-top: 12px;}
+  .kit.kscreen.kfirst .ph-dock.lc-dock-home > .kb {flex: 1 1 0; max-width: none; min-height: 52px; order: 2;}
+  .kit.kscreen.kfirst .ph-dock.lc-dock-home > .tabbar {flex: 1 1 0; max-width: 400px;}
+  .kit.kscreen.kfirst {padding-bottom: 96px; max-width: none;}
+  .kit.kfirst .lc-first {display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; max-width: none;}
+  .kit.krummy .rm-main {max-width: none;} .kit.krummy .lr-body {max-width: none;}
+  .kit.krummy .rm-lanes {grid-template-columns: 1fr 1fr;}
+  .kit.krummy .lr-rn {display: none;} .kit.krummy .rm-main {gap: 8px;} body:has(.rm-demo) .krummy .rm-main {padding-top: 22px;}
+}
+@media (max-width: 699px) {body:has(.rm-demo) .kit.kresults .ph-nav {margin-bottom: 34px;} body:has(.kresults) .kit.rm-demo {left: 76px; right: 128px;}}
 /* Unfolded House rules and Money in keep the Lagoon colours whatever the table's look, and turn light on the water */
 .kit .rm-unfold {--teal-hi: #24979C; --teal-face: #177880; --teal: #136F78; --teal-lo: #0D5761; --teal-deep: #083E46; padding: 12px 4px 18px; text-align: left; animation: k-why .32s var(--out) both;}
 .kit .rm-fold {scroll-margin-top: 76px;}

@@ -49,7 +49,7 @@ with sync_playwright() as pw:
     print("picker and demos")
     p = new(br); shot(p, "r01-first"); overflow(p, "first run")
     for k in ("Rummy", "May I?"):
-        tap(p, B(p, "See a " + k + " demo"), "demo"); p.wait_for_timeout(600); shot(p, "r02-demo-" + ("rummy" if k == "Rummy" else "mayi")); overflow(p, k + " demo")
+        tap(p, p.get_by_role("radio", name=k), k); tap(p, B(p, "See a " + k + " demo"), "demo"); p.wait_for_timeout(600); shot(p, "r02-demo-" + ("rummy" if k == "Rummy" else "mayi")); overflow(p, k + " demo")
         tap(p, p.locator(".ph-dock .kb").last, "score"); p.wait_for_timeout(400); shot(p, "r03-demo-pad-" + k[:3]); p.keyboard.press("Escape"); p.wait_for_timeout(300)
         tap(p, p.locator(".rm-demo .link"), "leave demo"); p.wait_for_timeout(400)
         a, b, _ = store(p)
@@ -130,7 +130,7 @@ with sync_playwright() as pw:
     tap(p, p.locator(".ls-save"), "save"); p.wait_for_timeout(4500); shot(p, "r35-own-results"); overflow(p, "own results"); p.close()
 
     print("reopen, and changing who went out")
-    p = new(br); tap(p, B(p, "See a Rummy demo"), "demo"); tap(p, p.locator(".ph-dock .kb").last, "score"); tap(p, B(p, "Sam went out"), "Sam undone"); tap(p, B(p, "Alex went out"), "Alex out instead")
+    p = new(br); tap(p, p.get_by_role("radio", name="Rummy"), "pick"); tap(p, B(p, "See a Rummy demo"), "demo"); tap(p, p.locator(".ph-dock .kb").last, "score"); tap(p, B(p, "Sam went out"), "Sam undone"); tap(p, B(p, "Alex went out"), "Alex out instead")
     if not p.locator(".ls-save").is_disabled(): fail("changing who went out left the first player's hand uncounted")
     tap(p, B(p, "Alex went out"), "Alex undone"); tap(p, B(p, "Sam went out"), "Sam out again"); tap(p, B(p, "Tap cards to count Sam"), "recount"); foot(p)
     if p.locator(".rm-hand").count(): foot(p)
@@ -140,7 +140,7 @@ with sync_playwright() as pw:
 
     print("small phone, tablet, desktop, looks")
     for w, h in ((320, 568), (820, 1180), (1280, 800)):
-        p = new(br, w=w, h=h); shot(p, "r40-first-%d" % w); overflow(p, "first %d" % w); tap(p, B(p, "See a Rummy demo"), "demo"); p.wait_for_timeout(600); shot(p, "r41-round-%d" % w); overflow(p, "round %d" % w)
+        p = new(br, w=w, h=h); shot(p, "r40-first-%d" % w); overflow(p, "first %d" % w); tap(p, p.get_by_role("radio", name="Rummy"), "pick"); tap(p, B(p, "See a Rummy demo"), "demo"); p.wait_for_timeout(600); shot(p, "r41-round-%d" % w); overflow(p, "round %d" % w)
         tap(p, p.locator(".ph-dock .kb").last, "score"); p.wait_for_timeout(300); shot(p, "r42-pad-%d" % w); overflow(p, "pad %d" % w); tap(p, p.locator(".rm-sc").first, "count"); p.wait_for_timeout(300); shot(p, "r43-hand-%d" % w); overflow(p, "hand %d" % w); p.close()
     print("scores typed in one go, until we stop, a long sheet")
     p = new(br); tap(p, p.get_by_role("radio", name="Rummy"), "Rummy"); names(p, ["Mum", "Sunday", "Dad"]); tap(p, B(p, "House rules"), "rules"); tap(p, p.get_by_role("radio", name="Until we stop"), "until we stop"); shot(p, "r50-ends")
@@ -155,7 +155,7 @@ with sync_playwright() as pw:
         if h == 1 and p.get_by_role("textbox", name="Dad's score").input_value() != "855": fail("typed score lost on closing")
         tap(p, B(p, "Save hand %d" % (h + 1)), "save"); p.wait_for_timeout(500)
         if p.locator(".krpad").count(): fail("hand %d did not save" % (h + 1))
-    want(p, "Mum won hand 9. Sunday scored the most, 1,320. Sunday leads Mum by 2,220.", "news"); shot(p, "r52-news"); overflow(p, "news")
+    want(p, "Mum won hand 9", "news"); want(p, "Sunday scored the most, 1,320. Sunday leads Mum by 2,220", "news"); shot(p, "r52-news"); overflow(p, "news")
     tap(p, B(p, "Game menu"), "menu"); tap(p, B(p, "Scores so far"), "scores"); p.wait_for_timeout(500); shot(p, "r53-sheet"); tap(p, B(p, "Fix hand 9"), "fix"); p.wait_for_timeout(500)
     if p.get_by_role("textbox", name="Dad's score").input_value() != "110": fail("fixing lost the typed score")
     p.get_by_role("textbox", name="Dad's score").fill("120"); shot(p, "r54-fix"); tap(p, B(p, "Save hand 9"), "save fix"); p.wait_for_timeout(500)

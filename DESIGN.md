@@ -35,6 +35,10 @@ Three faces from Google Fonts plus the system face. **Fraunces** (`--display`, 6
 ## Components
 - **Tab bar:** a gilt-rimmed dark teal tray floating over the water, with 3D icons (`art/icons/play`, `rules`, `trophy`) and Barlow caps labels. The chosen tab's icon lifts and brightens, and a gold diamond pip slides beneath it (`--i` on `.tabbar-in`). Learn, Play, Stats and Settings on the top-level screens. Stats is the trophy room: who has won each award most often across all games (the tables themselves live on Play). The table page keeps the tab bar under its dock, with Play marked, so a tap on Play goes home; a game and results have a back button and no tab bar.
 - **Nav bar (`.ph-nav`):** a `header`: a round back button, the screen's name in cream, and up to two round icon buttons on the right.
+- **Page bars (29 Nov):** on tablet and desktop the bar's shade runs edge to edge and only shows once the page scrolls. Never a band the width of the page column. Fixed feet fade to solid under their button, so no text shows beneath it.
+- **Start and New table (29 Nov):** crest or heading, the two games and one demo link (for the chosen game), then names, House rules and Money in. From 1100px, and on a phone held sideways, those are two columns. The main button is always live: with too few names it reads "Add the players" and puts the cursor in the name box. Sideways, it sits beside the tabs.
+- **Rummy's players** use May I?'s dark glass rows. After a hand, the result and its Undo share one strip.
+- **Steppers in House rules:** on phones the name and the control share a line and the words run full width under both.
 - **Segmented control:** a dark trough in a soft rim; one paper pill glides to the choice (`--i` and `--n` on `.seg`). On paper the trough is light and the pill is teal.
 - **Switch:** 78×38 slot that turns teal, a paper knob with a gilt edge, and ON or OFF in the slot.
 - **Check and deal chips:** rimmed squares that fill with teal; caps chips that turn cream on the water and teal on paper.
