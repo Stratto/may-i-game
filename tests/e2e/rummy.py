@@ -1,0 +1,141 @@
+"""Real-tap walk for Rummy, money and the rule lists. Same engine, size and tap rule as tap.py."""
+import os
+# tap.py runs on import, so only its helpers are taken: everything above its walk.
+__file__ = os.path.abspath(__file__)
+exec(open(os.path.join(os.path.dirname(__file__), 'tap.py')).read().split('with sync_playwright()')[0])
+
+def names(p, ns):
+    for n in ns:
+        b = p.get_by_role("textbox", name="Add a player's name"); tap(p, b, "name box"); p.keyboard.type(n); p.keyboard.press("Enter"); p.wait_for_timeout(200)
+
+def overflow(p, where):
+    w = p.evaluate("document.scrollingElement.scrollWidth - innerWidth")
+    if w > 1: fail(where + ": %dpx wider than the screen" % w)
+    if not p.locator('.ksheet').count(): covered_controls(p, where)   # a sheet covers the page on purpose
+
+def B(p, name, exact=False): return p.get_by_role("button", name=name, exact=exact)
+def want(p, text, where):
+    if not p.get_by_text(text).first.is_visible(): fail(where + ": no " + repr(text))
+
+def store(p): return p.evaluate("[localStorage.getItem('mayi:v1'), localStorage.getItem('mayi:apart:v1'), Object.keys(localStorage)]")
+
+def new(br, **k):
+    c = br.new_context(viewport={"width": k.get("w", 390), "height": k.get("h", 664)}, has_touch=True, device_scale_factor=2)
+    p = c.new_page(); phone_text(p); p.on("pageerror", lambda e: fail("page error: " + str(e)))
+    p.on("console", lambda m: fail("console: " + m.text) if m.type == "error" and "Failed to load" not in m.text else None)
+    p.goto(URL); p.wait_for_timeout(2500); return p
+
+def count(p, keys, done="Done"):
+    for k in keys: tap(p, p.locator(".rm-keys .ck", has_text=k), "key " + k)
+
+def typed(p, pile, n):
+    if pile and p.locator(".rm-hand .kseg").count(): tap(p, p.locator(".rm-hand .kseg button", has_text=pile), pile)
+    p.locator("#rmTyped").fill(str(n)); p.wait_for_timeout(150)
+
+def foot(p): tap(p, p.locator(".rm-hand .lb-padfoot .kb"), "pad button")
+
+def play(p, out, scores, n):
+    """scores: list of (laid, left) in row order."""
+    tap(p, p.locator(".ph-dock .kb").last, "score round"); p.wait_for_timeout(300)
+    tap(p, B(p, out + " went out"), "out"); tap(p, p.locator(".rm-sc").first, "first score")
+    for i in range(n):
+        who = p.locator(".rm-hand h2, .rm-hand .ttl, .rm-hand h1").first.inner_text().replace("'s cards", "").replace("’s cards", "")
+        laid, left = scores[who]; typed(p, "Laid", laid); foot(p)
+        if who != out: typed(p, "Left", left); foot(p)
+    p.wait_for_timeout(200)
+
+with sync_playwright() as pw:
+    br = pw.webkit.launch()
+    print("picker and demos")
+    p = new(br); shot(p, "r01-first"); overflow(p, "first run")
+    for k in ("Rummy", "May I?"):
+        tap(p, B(p, "See a " + k + " demo"), "demo"); p.wait_for_timeout(600); shot(p, "r02-demo-" + ("rummy" if k == "Rummy" else "mayi")); overflow(p, k + " demo")
+        tap(p, p.locator(".ph-dock .kb").last, "score"); p.wait_for_timeout(400); shot(p, "r03-demo-pad-" + k[:3]); p.keyboard.press("Escape"); p.wait_for_timeout(300)
+        tap(p, p.locator(".rm-demo .link"), "leave demo"); p.wait_for_timeout(400)
+        a, b, _ = store(p)
+        if "demo-game" in (a or "") + (b or ""): fail("demo reached the saved data")
+    print("new Rummy table with money")
+    tap(p, p.get_by_role("radio", name="Rummy"), "Rummy"); names(p, ["Ana", "Ben", "Cy"]); shot(p, "r04-first-rummy"); overflow(p, "first run Rummy")
+    tap(p, B(p, "House rules"), "rules"); shot(p, "r05-rules"); overflow(p, "Rummy rules")
+    tap(p, B(p, "More rules"), "more"); p.wait_for_timeout(200); p.locator(".ksheet").last.screenshot(path=os.path.join(SHOTS, "r06-more.png"))
+    tap(p, p.get_by_role("radio", name="Hands count against you"), "hands"); 
+    if p.get_by_text("Must go out to win").count(): fail("must go out still shown when lowest wins")
+    tap(p, p.get_by_role("radio", name="Laid down, less your hand"), "minus")
+    p.keyboard.press("Escape"); p.wait_for_timeout(500)
+    tap(p, B(p, "Money in"), "money"); tap(p, p.get_by_role("switch", name="Money in"), "switch"); shot(p, "r07-money"); overflow(p, "money")
+    amt = p.get_by_role("textbox", name="Each player puts in"); amt.fill("100")
+    for n in ("Ana", "Ben"): tap(p, B(p, n + " has paid"), n)
+    want(p, "$200", "pot"); shot(p, "r08-money-paid"); tap(p, p.locator(".rm-money .foot .kb"), "done"); p.wait_for_timeout(400)
+    shot(p, "r09-ready"); tap(p, p.locator(".ph-dock .kb").first, "deal"); p.wait_for_timeout(900); shot(p, "r10-round"); overflow(p, "round")
+    want(p, "First to 3,000", "round"); want(p, "in the pot", "round")
+    print("a round by card keys")
+    tap(p, p.locator(".ph-dock .kb").last, "score"); shot(p, "r11-pad"); overflow(p, "pad")
+    tap(p, B(p, "Ana went out"), "Ana out"); tap(p, p.locator(".rm-row", has_text="Ana").locator(".rm-sc"), "count Ana"); shot(p, "r12-hand"); overflow(p, "hand")
+    count(p, ["5 ♥♦", "5 ♥♦", "2 ♥♦", "Ace"]); shot(p, "r13-hand-in"); want(p, "1,220", "Ana's hand"); foot(p)
+    for _ in range(2):
+        count(p, ["3 ♥♦"]); foot(p); count(p, ["Joker"]); foot(p)
+    shot(p, "r14-pad-done"); want(p, "Ready to save", "pad"); tap(p, B(p, "Save round 1"), "save"); p.wait_for_timeout(600)
+    want(p, "1,220", "standings"); want(p, "250", "standings"); shot(p, "r15-round2"); overflow(p, "round 2")
+    print("undo, reload mid-round, draft kept")
+    tap(p, B(p, "Undo round 1"), "undo"); want(p, "Keep scoring", "undo"); tap(p, p.locator(".ph-dock .kb").last, "keep"); tap(p, B(p, "Save round 1"), "save again"); p.wait_for_timeout(500)
+    tap(p, p.locator(".ph-dock .kb").last, "score 2"); tap(p, B(p, "Ben went out"), "Ben out"); p.reload(); p.wait_for_timeout(2500)
+    tap(p, p.locator(".ph-nav .ib").first, "back"); p.wait_for_timeout(400)
+    if p.locator(".ktable").count(): tap(p, p.locator(".ph-nav .ib").first, "back to Play"); p.wait_for_timeout(500)
+    shot(p, "r16-home"); overflow(p, "Play"); 
+    if p.get_by_text("$200").count(): fail("money on the Play screen with Show money off")
+    if not p.locator(".krummy").count(): tap(p, p.locator(".lc-hcard, .lc-live, .lc-now, .lc-table").first if p.locator(".lc-hcard, .lc-live, .lc-now, .lc-table").count() else p.get_by_role("button", name="Rummy").first, "live card"); p.wait_for_timeout(500)
+    if p.locator(".ktable").count(): tap(p, B(p, "Resume round 2"), "resume")
+    print("menu")
+    tap(p, B(p, "Game menu"), "menu"); shot(p, "r17-menu"); overflow(p, "menu")
+    tap(p, B(p, "Money in"), "menu money"); shot(p, "r18-locked")
+    if p.get_by_role("textbox", name="Each player puts in").count(): fail("buy-in not locked after round 1")
+    tap(p, p.locator(".rm-money .foot .kb"), "done"); p.wait_for_timeout(400)
+    print("to the win")
+    tap(p, p.locator(".ph-dock .kb").last, "score 2")
+    if p.locator(".ls-out[aria-pressed=true]").count() != 1: fail("draft lost over a reload")
+    p.keyboard.press("Escape"); p.wait_for_timeout(400)
+    tap(p, p.locator(".ph-dock .kb").last, "score 2"); tap(p, p.locator(".ls-out[aria-pressed=true]"), "undo out"); p.keyboard.press("Escape"); p.wait_for_timeout(300)
+    play(p, "Ana", {"Ana": (1780, 0), "Ben": (100, 300), "Cy": (2750, 0)}, 3); shot(p, "r19-tie"); tap(p, B(p, "Save round 2"), "save 2"); p.wait_for_timeout(700)
+    want(p, "Level at the top", "tie"); shot(p, "r20-tie"); overflow(p, "tie round")
+    play(p, "Ben", {"Ana": (300, 50), "Ben": (200, 0), "Cy": (90, 10)}, 3); tap(p, B(p, "Save round 3"), "save 3"); p.wait_for_timeout(4500)
+    shot(p, "r21-results"); want(p, "Ana", "results"); want(p, "Who pays whom", "results"); want(p, "Cy owes Ana $100", "results")
+    p.screenshot(path=os.path.join(SHOTS, "r22-results-full.png"), full_page=True); overflow(p, "results")
+    tap(p, p.locator(".rm-pays .qp").first, "settle"); want(p, "Settled ✓", "settle")
+    a, b, ks = store(p)
+    if '"rummy"' in (a or ""): fail("Rummy game stored in the old key: " + str(ks))
+    if '"rummy"' not in (b or ""): fail("Rummy game missing from its own key")
+    print("table page, rematch asks, stats, learn")
+    tap(p, B(p, "Rematch") if B(p, "Rematch").count() else p.locator(".lb-rdock .kb").first, "rematch"); p.wait_for_timeout(600); shot(p, "r23-rematch")
+    want(p, "Money in", "rematch asks"); p.keyboard.press("Escape"); p.wait_for_timeout(400)
+    if p.locator(".ph-nav .ib").count(): tap(p, p.locator(".ph-nav .ib").first, "back"); p.wait_for_timeout(500)
+    shot(p, "r24-after"); overflow(p, "after results")
+    for t in ("Learn", "Stats", "Play"):
+        l = p.locator(".tabbar").get_by_role("button", name=t)
+        if l.count(): tap(p, l, t); p.wait_for_timeout(500); shot(p, "r25-" + t); overflow(p, t)
+    p.close()
+
+    print("May I? with its own goals and money")
+    p = new(br); names(p, ["Ana", "Ben"]); tap(p, B(p, "House rules"), "rules"); tap(p, B(p, "More rules"), "more")
+    tap(p, B(p, "Our own"), "own goals"); p.wait_for_timeout(200); p.locator(".ksheet").last.screenshot(path=os.path.join(SHOTS, "r30-own.png")); shot(p, "r30b-own")
+    for _ in range(6): tap(p, p.get_by_role("button", name="Remove round 2"), "remove round")
+    tap(p, B(p, "More sets in round 1"), "more sets"); shot(p, "r31-own"); overflow(p, "own goals")
+    p.keyboard.press("Escape"); p.wait_for_timeout(500); tap(p, p.locator(".ph-dock .kb").first, "deal"); p.wait_for_timeout(900); shot(p, "r32-own-round"); want(p, "Round 1 of 1", "own goals"); overflow(p, "own round")
+    tap(p, B(p, "How to play") if B(p, "How to play").count() else p.locator(".ph-nav .ib").nth(1), "guide"); p.wait_for_timeout(400); shot(p, "r33-own-guide"); p.keyboard.press("Escape"); p.wait_for_timeout(400)
+    tap(p, p.locator(".ph-dock .kb").last, "score"); tap(p, p.locator(".ls-out").first, "out"); p.locator(".ls-in:visible").first.fill("30"); p.keyboard.press("Tab"); p.wait_for_timeout(300); shot(p, "r34")
+    tap(p, p.locator(".ls-save"), "save"); p.wait_for_timeout(4500); shot(p, "r35-own-results"); overflow(p, "own results"); p.close()
+
+    print("reopen, and changing who went out")
+    p = new(br); tap(p, B(p, "See a Rummy demo"), "demo"); tap(p, p.locator(".ph-dock .kb").last, "score"); tap(p, B(p, "Alex went out"), "Alex out instead")
+    if not p.locator(".ls-save").is_disabled(): fail("changing who went out left the first player's hand uncounted")
+    tap(p, B(p, "Sam went out"), "Sam out again"); tap(p, p.locator(".rm-sc", has_text="Count").first, "recount"); foot(p)
+    if p.locator(".rm-hand").count(): foot(p)
+    p.wait_for_timeout(400)
+    if p.locator(".rm-hand").count(): p.keyboard.press("Escape"); p.wait_for_timeout(400)
+    shot(p, "r38-swap"); p.close()
+
+    print("small phone, tablet, desktop, looks")
+    for w, h in ((320, 568), (820, 1180), (1280, 800)):
+        p = new(br, w=w, h=h); shot(p, "r40-first-%d" % w); overflow(p, "first %d" % w); tap(p, B(p, "See a Rummy demo"), "demo"); p.wait_for_timeout(600); shot(p, "r41-round-%d" % w); overflow(p, "round %d" % w)
+        tap(p, p.locator(".ph-dock .kb").last, "score"); p.wait_for_timeout(300); shot(p, "r42-pad-%d" % w); overflow(p, "pad %d" % w); tap(p, p.locator(".rm-sc").first, "count"); p.wait_for_timeout(300); shot(p, "r43-hand-%d" % w); overflow(p, "hand %d" % w); p.close()
+    br.close()
+print("\n" + ("%d failed" % len(fails) if fails else "all good")); sys.exit(1 if fails else 0)

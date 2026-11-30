@@ -1,4 +1,4 @@
-const CACHE = "mayi-v100";
+const CACHE = "mayi-v101";
 // Filled in by the build with the app's own code: without it the page opens blank offline.
 const CODE = [];
 // Filled in by the build: every award and button picture, so none is missing offline.
@@ -30,6 +30,8 @@ const NICE = [
   "./art/avatars/club-j.webp",
   "./art/avatars/joker.webp",
   "./art/logo-emblem.webp",
+  "./art/crest-both.webp",
+  "./art/crest-rummy.webp",
   "./art/courts/sm/joker.webp",
   "./art/courts/sm/heart-k.webp",
   "./art/courts/sm/heart-q.webp",

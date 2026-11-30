@@ -11,7 +11,7 @@ class Safety extends React.Component {
     if (!this.state.broke) return this.props.children;
     const ce = React.createElement;
     const save = () => {
-      let raw = ""; try { raw = localStorage.getItem("mayi:v5") || ""; } catch (e) {}
+      let raw = ""; try { raw = [localStorage.getItem("mayi:v5"), localStorage.getItem("mayi:apart:v1")].filter(Boolean).join("\n"); } catch (e) {}
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
       a.download = "may-i-saved-data.json"; document.body.appendChild(a); a.click(); a.remove();
     };

@@ -13,6 +13,7 @@ Family and friends at a casual card night, often across several regular groups (
 A scorekeeper and companion for May I?, a seven-round contract rummy game. It tracks each round's contract, buys ("May I?" calls), who went out, round scores, the dealer and running standings, then celebrates the winner. Success means the table never stops the game to work out scores or rules, and everyone enjoys the scoring moments. It replaces pencil and paper, so it has to be faster than writing eight names on a sheet and ruling a score grid.
 
 ## Positioning
+- **Two games (29 Nov):** a table plays May I? or Rummy, chosen when it starts. Rummy is open-ended rounds to a target (3,000 by default), each rule changeable. Money in is an optional record for either game.
 - **Built for May I? rules:** it already knows the seven contracts, the buy limits, the dealing order and the out rule, so there's nothing to set up.
 - **Teaches the game:** round guides and in-app rules let newcomers join without a rulebook.
 - **Makes the night fun:** celebrations, awards and insights turn scorekeeping into part of the game.

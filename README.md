@@ -1,6 +1,6 @@
 # May I?
 
-A score keeper, rulebook and card counter for May I?, the rummy game played over seven rounds. It runs in the browser and works offline, so a table can use it in place of pencil and paper.
+A score keeper, rulebook and card counter for May I?, the rummy game played over seven rounds, and for Rummy to a target score. A table can also keep a record of money put in; the app never holds or moves any. It runs in the browser and works offline, so a table can use it in place of pencil and paper.
 
 Live at https://stratto.github.io/may-i-game/
 
