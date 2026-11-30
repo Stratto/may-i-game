@@ -9,7 +9,7 @@ const row = x => ({ out: "a", piles: P, adj: {}, ...x }), score = (rules, x) => 
 
 test("the owner's card values", () => {
   const v = k => M.rmValue(R(), k);
-  assert.deepEqual(["2r", "3r", "5r", "JOKER", "Ar", "Ab", "Kr", "10b", "2b", "3b", "5b", "9r"].map(v), [200, 300, 500, 50, 20, 20, 10, 5, 5, 5, 5, 5]);
+  assert.deepEqual(["2r", "3r", "5r", "JOKER", "Ar", "Ab", "Kr", "10b", "2b", "3b", "5b", "9r"].map(v), [200, 300, 500, 50, 20, 20, 10, 5, 200, 300, 500, 5]);
   assert.equal(M.rmPile({ cards: { "5r": 2, "Ab": 1 } }, R()), 1020); assert.equal(M.rmPile({ cards: { "5r": 2 }, n: 0 }, R()), 0);
 });
 test("the four ways of scoring", () => {

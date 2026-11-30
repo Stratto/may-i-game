@@ -4,7 +4,7 @@ Status: APPROVED by the owner 29 Nov 2026, with combined crest B1 and permission
 
 ## Intent
 - Owner: add Rummy and a money switch inside the app, in the app's own styling. Logo and icons match the game being played. Rules customisable enough to fit any group's way of playing either game.
-- First group (owner): mates, $100 each, first to 3,000 takes the pot. Red 2 = 200, red 3 = 300, red 5 = 500, joker 50, ace 20, face cards 10, all others 5. People expect a Rummy game, so it isn't labelled May I?. Money also works for May I?. The choice between the games must be clear on a new table (owner). A demo game loads for each (owner).
+- First group (owner): mates, $100 each, first to 3,000 takes the pot. 2, 3 and 5, red or black, are 100 times their number (owner, confirmed 30 Nov), joker 50, ace 20, face cards 10, all others 5. People expect a Rummy game, so it isn't labelled May I?. Money also works for May I?. The choice between the games must be clear on a new table (owner). A demo game loads for each (owner).
 - Success: the mates score a night of Rummy on one phone without a calculator. May I? tables behave exactly as today.
 
 ## Goals and limits

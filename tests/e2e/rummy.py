@@ -26,7 +26,7 @@ def new(br, **k):
     p.goto(URL); p.wait_for_timeout(2500); return p
 
 def count(p, keys, done="Done"):
-    for k in keys: tap(p, p.locator(".rm-keys .ck", has_text=k), "key " + k)
+    for k in keys: tap(p, p.get_by_role("button", name="Add " + k + ","), "key " + k)
 
 def typed(p, pile, n):
     if pile and p.locator(".rm-hand .kseg").count(): tap(p, p.locator(".rm-hand .kseg button", has_text=pile), pile)
@@ -71,9 +71,9 @@ with sync_playwright() as pw:
     print("a round by card keys")
     tap(p, p.locator(".ph-dock .kb").last, "score"); shot(p, "r11-pad"); overflow(p, "pad")
     tap(p, B(p, "Ana went out"), "Ana out"); tap(p, p.locator(".rm-row", has_text="Ana").locator(".rm-sc"), "count Ana"); shot(p, "r12-hand"); overflow(p, "hand")
-    count(p, ["5 ♥♦", "5 ♥♦", "2 ♥♦", "Ace"]); shot(p, "r13-hand-in"); want(p, "1,220", "Ana's hand"); foot(p)
+    count(p, ["5", "5", "2", "Ace"]); shot(p, "r13-hand-in"); want(p, "1,220", "Ana's hand"); foot(p)
     for _ in range(2):
-        count(p, ["3 ♥♦"]); foot(p); count(p, ["Joker"]); foot(p)
+        count(p, ["3"]); foot(p); count(p, ["Joker"]); foot(p)
     shot(p, "r14-pad-done"); want(p, "Ready to save", "pad"); tap(p, B(p, "Save round 1"), "save"); p.wait_for_timeout(600)
     want(p, "1,220", "standings"); want(p, "250", "standings"); shot(p, "r15-round2"); overflow(p, "round 2")
     print("undo, reload mid-round, draft kept")

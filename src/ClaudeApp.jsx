@@ -304,7 +304,7 @@ const RM_RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "
 const rmVals = f => { const v = { JOKER: [f("JOKER", 0)] }; RM_RANKS.forEach(k => { v[k] = [f(k, 1), f(k, 0)]; }); return v; };
 const face = k => k === "J" || k === "Q" || k === "K";
 const RM_PRESETS = {
-  mates: { t: "Mates", v: rmVals((k, red) => k === "JOKER" ? 50 : k === "A" ? 20 : face(k) ? 10 : red && k === "2" ? 200 : red && k === "3" ? 300 : red && k === "5" ? 500 : 5) },
+  mates: { t: "Mates", v: rmVals(k => k === "JOKER" ? 50 : k === "A" ? 20 : face(k) ? 10 : ["2", "3", "5"].includes(k) ? +k * 100 : 5) },
   five: { t: "500 Rummy", v: rmVals(k => k === "JOKER" || k === "A" ? 15 : face(k) ? 10 : +k) },
   face: { t: "Face value", v: rmVals(k => k === "JOKER" ? 25 : k === "A" ? 1 : face(k) ? 10 : +k) },
 };
@@ -3590,7 +3590,7 @@ function demoStore(k) {
   const t = now(), scores = Object.fromEntries(rows.map((r, i) => [i, Object.fromEntries(ids.map((id, j) => [id, r[j]]))]));
   const extra = k === "rummy" ? { gameType: "rummy", rules: RUMMY_RULES, out: Object.fromEntries(rows.map((r, i) => [i, ids[r.indexOf(Math.max(...r))]])), piles: {}, adj: {},
     draft: { round: 6, out: ids[0], adj: {}, piles: { [ids[0]]: { down: { cards: { "2r": 1, "5r": 3 } }, done: true }, [ids[1]]: { down: { cards: { "2r": 1, "5r": 1 } }, left: { cards: { "Ab": 1, "Jb": 2 } }, done: true },
-      [ids[2]]: { down: { cards: { "3r": 1, "Ab": 4 } }, left: { cards: { "JOKER": 1 } }, done: true }, [ids[3]]: { down: { cards: { "2b": 4 } }, left: { cards: { "Ab": 1 } }, done: true } } } } : { rules: { ...DEFAULT_RULES } };
+      [ids[2]]: { down: { cards: { "3r": 1, "Ab": 4 } }, left: { cards: { "JOKER": 1 } }, done: true }, [ids[3]]: { down: { cards: { "Jb": 4 } }, left: { cards: { "Ab": 1 } }, done: true } } } } : { rules: { ...DEFAULT_RULES } };
   const game = { id: "demo-game", groupId: "demo", players: ids, dealer: 0, names: namesOf({ players }, ids), round: 6, scores, buys: {}, hands: {}, status: "live", startedAt: t, updatedAt: t, ...extra };
   return { groups: { demo: { id: "demo", name: "Demo table", code: "DEMO22", players, look: k === "rummy" ? "parlour" : "midnight", createdAt: t, updatedAt: t, ...(k === "rummy" ? { gameType: "rummy" } : {}) } }, games: { "demo-game": game }, groupOrder: ["demo"], demo: k };
 }
@@ -3663,7 +3663,12 @@ function rmGroups(rules) {
   const [ar, ab] = rules.values.A; out.push(...(ar === ab ? [{ tok: "Ab", n: ab, t: "Ace" }] : [{ tok: "Ar", n: ar, t: "Ace ♥♦", red: true }, { tok: "Ab", n: ab, t: "Ace ♠♣" }]), { tok: "JOKER", n: rules.values.JOKER[0], t: "Joker", jk: true });
   return out.sort((a, b) => b.n - a.n);
 }
-const ValueLine = ({ rules }) => rmGroups(rules).map(g => g.t + " " + g.n).join(" · ");
+// Said in a line or a list, number cards that follow their own number are one entry.
+function rmSaid(rules) {
+  const nums = RM_RANKS.slice(1, 10), m = rules.values["2"][0] / 2, even = m > 0 && nums.every(k => rules.values[k][0] === k * m && rules.values[k][1] === k * m);
+  return even ? [{ tok: "n", t: "2 to 10", n: m === 1 ? "face value" : "×" + m }, ...rmGroups({ ...rules, values: { ...rules.values, ...Object.fromEntries(nums.map(k => [k, [-1, -1]])) } }).filter(g => g.n !== -1)] : rmGroups(rules);
+}
+const ValueLine = ({ rules }) => rmSaid(rules).map(g => g.t + (typeof g.n === "number" ? " = " : " ") + g.n).join(" · ");
 
 // ── Rummy: a round ────────────────────────────────────────────────
 function RummyRound({ s, api, game, open, go, setToast, fixAsk, left }) {
@@ -3746,11 +3751,11 @@ function RummyHand({ p, rules, out, start, adj0, next, onClose, onUse, needsDown
     both && ce(KSeg, { label: "Which cards", value: pile, onChange: setPile, options: [["down", "Laid down " + fmtN(val("down"))], ["left", "Left in hand " + fmtN(val("left"))]] }),
     !both && ce("p", { className: "fine rm-which" }, needsDown ? (out ? "The cards " + p.name + " laid down. Going out leaves nothing in hand." : "The cards " + p.name + " laid down.") : "The cards left in " + p.name + "'s hand."),
     ce("div", { className: "plaque rm-plq", "aria-live": "polite" }, ce("b", { key: shown, className: "nudge" }, fmtN(shown)), ce("small", null, rules.scoring === "minus" ? "this round" : pile === "left" ? "left in hand" : "laid down", a ? " · adjusted " + (a > 0 ? "+" : "") + fmtN(a) : "", out && rules.outBonus ? " · bonus " + fmtN(rules.outBonus) : "")),
-    ce("div", { className: "rm-keys" }, groups.map(g => { const n = Object.entries(cur.cards || {}).reduce((s, [t, k]) => s + (keyOf(t) === g && cur.n == null ? k : 0), 0);
+    ce("div", { className: "rm-keys" + (groups.length > 9 ? " many" : "") }, groups.map(g => { const n = Object.entries(cur.cards || {}).reduce((s, [t, k]) => s + (keyOf(t) === g && cur.n == null ? k : 0), 0);
       return ce("button", { key: g.tok, className: "ck" + (g.red || g.jk ? " jk" : ""), onClick: () => add(g), "aria-label": "Add " + g.t + ", " + g.n + " points" + (n ? ". " + n + " so far" : "") }, ce("b", null, g.t), ce("small", null, g.n), n > 0 && ce("i", { "aria-hidden": true }, n)); })),
     ce("div", { className: "rm-took" }, cur.n == null && Object.entries(cur.cards || {}).map(([t, n]) => ce("button", { key: t, className: "link ink", onClick: () => take(t), "aria-label": "Take back one " + keyOf(t).t }, keyOf(t).t + " ×" + n + " −"))),
     ce("div", { className: "rm-type" }, ce("label", { htmlFor: "rmTyped" }, "Or type the total"),
-      ce("input", { id: "rmTyped", className: "rm-num", inputMode: "numeric", maxLength: 4, value: cur.n == null ? "" : String(cur.n), placeholder: "–", onChange: e => { const v = e.target.value.replace(/\D/g, ""); put(v === "" ? { cards: {} } : { n: +v }); } })),
+      ce("input", { id: "rmTyped", className: "rm-num", inputMode: "numeric", maxLength: 5, value: cur.n == null ? "" : String(cur.n), placeholder: "–", onChange: e => { const v = e.target.value.replace(/\D/g, ""); put(v === "" ? { cards: {} } : { n: +v }); } })),
     ce("button", { className: "link ink rm-adjb", "aria-expanded": open, onClick: () => setOpen(!open) }, open ? "Hide adjustment" : "Adjust this score"),
     open && ce("div", { className: "rm-adj" }, ce("div", { className: "kstep" }, ce("button", { className: "ib cream", onClick: () => setAdj(x => ({ ...x, n: (x.n || 0) - 5 })), "aria-label": "Take 5 off" }, kIcon("minus")), ce(NumIn, { value: a, onChange: n => setAdj(x => ({ ...x, n })), max: 9999, neg: true, label: "Adjustment" }), ce("button", { className: "ib cream", onClick: () => setAdj(x => ({ ...x, n: (x.n || 0) + 5 })), "aria-label": "Add 5" }, kIcon("plus"))),
       ce("input", { className: "ep-in", value: adj.why || "", maxLength: 40, placeholder: "What for?", "aria-label": "Reason for the adjustment", onChange: e => setAdj(x => ({ ...x, why: e.target.value })) })));
@@ -3829,7 +3834,7 @@ function RummyGuide({ rules }) {
       ["Lay off", "Add cards to sets and runs already on the table. They score for whoever plays them."], ["Go out", "The round ends when someone plays their last card." + (R.outBonus ? " Going out is worth " + R.outBonus + "." : "")],
       ["Count", R.scoring === "minus" ? "Add up the cards you laid down, then take off the cards left in your hand." : R.scoring === "laid" ? "Add up the cards you laid down. Cards in your hand cost nothing." : R.scoring === "collect" ? "Whoever went out scores everything left in the other hands." : "Add up the cards left in your hand. Fewer is better."],
       [low ? "Lowest wins" : "Winning", R.ends === "target" && !low ? "First to " + fmtN(R.target) + ". " + (R.past === "highest" ? "If several pass it, the highest wins." : R.past === "out" ? "If several pass it, whoever went out wins." : "If two pass it together, play one more round.") + (R.mustOut ? " You must go out to win." : "") : rmEndLine(R) + "."]].map(([t, d], i) => item(t, d, i)))),
-    ce("section", { className: "rg-sect" }, ce("h3", { className: "rg-h" }, "What cards are worth"), ce("dl", { className: "rm-dl" }, rmGroups(R).map(g => ce("div", { key: g.tok }, ce("dt", null, g.t), ce("dd", null, g.n))))),
+    ce("section", { className: "rg-sect" }, ce("h3", { className: "rg-h" }, "What cards are worth"), ce("dl", { className: "rm-dl" }, rmSaid(R).map(g => ce("div", { key: g.tok }, ce("dt", null, g.t), ce("dd", null, g.n))))),
     ce(TableRules, { lines: rem, notes: R.notes }));
 }
 function TableRules({ lines, notes }) {
